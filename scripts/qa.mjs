@@ -135,6 +135,21 @@ await page.waitForTimeout(1000);
 const activeYear = await page.locator(".year-tab.active").textContent();
 ok("year review defaults to latest", activeYear.trim() === "2026", activeYear.trim());
 
+// 8b. 散点 tooltip 字段完整，不出现 undefined
+await page.evaluate(() => {
+  document.documentElement.style.scrollBehavior = "auto";
+  const el = document.querySelector("#sec-scatter");
+  window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80);
+});
+await page.waitForTimeout(1000);
+await page.evaluate(() => {
+  const c = document.querySelector("#scatterChart circle");
+  if (c) c.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true, clientX: 400, clientY: 400 }));
+});
+await page.waitForTimeout(250);
+const scatterTip = await page.locator("#chartTip").textContent();
+ok("scatter tooltip has no undefined", !/undefined/.test(scatterTip) && /豆瓣：\d/.test(scatterTip), scatterTip);
+
 // 9. 日历可聚焦元素不再爆炸：只在每年 SVG 外层留 1 个 tab stop，格子本身不进 Tab 序列
 await page.evaluate(() => {
   document.documentElement.style.scrollBehavior = "auto";

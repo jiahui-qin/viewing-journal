@@ -341,7 +341,7 @@
         grow = () => c.setAttribute("r", r * 1.3);
         shrink = () => c.setAttribute("r", r);
       }
-      const tipHtml = `<b>${escapeHtml(p.m.title)}</b>（${p.m.year || "—"}）<br>我：${stars(p.m.myRating)} ${p.m.myRating} 星<br>豆瓣：${p.doubanRating} · ${fmtNum(p.count)} 人评`;
+      const tipHtml = `<b>${escapeHtml(p.m.title)}</b>（${p.m.year || "—"}）<br>我：${stars(p.m.myRating)} ${p.m.myRating} 星<br>豆瓣：${p.m.doubanRating} · ${fmtNum(p.count)} 人评`;
       c.style.cursor = "pointer";
       c.addEventListener("mouseenter", (e) => { c.setAttribute("fill-opacity", 0.55); grow(); showTip(tipHtml, e.clientX, e.clientY); });
       c.addEventListener("mousemove", (e) => showTip(tipHtml, e.clientX, e.clientY));
