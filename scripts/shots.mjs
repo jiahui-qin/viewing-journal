@@ -2,93 +2,72 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE || "http://127.0.0.1:8765/";
-const OUT = "shots/round3";
-mkdirSync(OUT, { recursive: true });
+const OUT = "shots/final"; mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: EDGE, headless: true });
 const errors = [];
-
-async function makePage(width, height, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: opts.dark ? "dark" : "light", isMobile: opts.mobile || false, hasTouch: opts.mobile || false });
+async function make(w, h, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: !!opts.mobile, hasTouch: !!opts.mobile, colorScheme: opts.dark ? "dark" : "light" });
   const page = await ctx.newPage();
-  page.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push("CONSOLE: " + m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(BASE + (opts.query || ""), { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
-  await preload(page);
+  await page.waitForTimeout(800);
   return { ctx, page };
 }
-async function preload(page) {
-  await page.evaluate(async () => {
-    document.documentElement.style.scrollBehavior = "auto";
-    const step = 700;
-    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 70)); }
-    window.scrollTo(0, 0);
-  });
-  await page.waitForTimeout(900);
+async function scrollTo(page, sel, off = 68) {
+  await page.evaluate(([s, o]) => { document.documentElement.style.scrollBehavior = "auto"; const el = document.querySelector(s); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - o); }, [sel, off]);
+  await page.waitForTimeout(500);
 }
-async function shotAt(page, selector, name, offset = 68) {
-  await page.evaluate(([sel, off]) => { const el = document.querySelector(sel); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - off); }, [selector, offset]);
-  await page.waitForTimeout(650);
-  await page.screenshot({ path: `${OUT}/${name}.png` });
-}
-async function metrics(page, label) {
-  const m = await page.evaluate(() => ({ inner: innerWidth, docW: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight, cards: document.querySelectorAll(".poster-card").length, focusableTab0: document.querySelectorAll('[tabindex="0"]').length, count: document.querySelector("#collCount")?.textContent }));
-  console.log(label, JSON.stringify(m));
-}
-
 // Desktop
 {
-  const { ctx, page } = await makePage(1440, 1000);
-  await metrics(page, "desktop");
-  await page.screenshot({ path: `${OUT}/d-hero.png` });
-  await shotAt(page, "#sec-notes", "d-notes");
-  await shotAt(page, "#sec-collection", "d-collection");
-  await shotAt(page, "#sec-calendar", "d-calendar");
-  await shotAt(page, "#sec-scatter", "d-scatter");
-  await shotAt(page, "#sec-spectrum", "d-spectrum");
-  await shotAt(page, "#sec-time", "d-time");
-  await shotAt(page, "#trendChart", "d-trend", 110);
-  await shotAt(page, "#sec-company", "d-company");
-  await shotAt(page, "#sec-year", "d-year");
-  // 完整资料灯箱（深链）
-  await page.goto(BASE + "#film-1304665", { waitUntil: "load" });
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: `${OUT}/d-lightbox-full.png` });
-  await page.keyboard.press("Escape");
+  const { ctx, page } = await make(1440, 1000);
+  await page.screenshot({ path: OUT + "/d-chron.png" });
+  await scrollTo(page, ".year-calendar");
+  await page.screenshot({ path: OUT + "/d-calendar.png" });
+  await page.locator('.mode-tab[data-mode="archive"]').click();
   await page.waitForTimeout(500);
-  // 分卷模式
-  await page.goto(BASE + "?group=rating", { waitUntil: "load" });
-  await preload(page);
-  await shotAt(page, "#sec-collection", "d-grouped");
+  await page.screenshot({ path: OUT + "/d-archive.png" });
+  await page.locator("#archiveGrid .poster-card").first().click();
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: OUT + "/d-drawer.png" });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(350);
+  await page.locator('.mode-tab[data-mode="taste"]').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: OUT + "/d-taste.png" });
+  await scrollTo(page, "#tasteComposition");
+  await page.locator('.seg-btn[data-comp="country"]').click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: OUT + "/d-taste-comp.png" });
+  await ctx.close();
+}
+// Desktop dark
+{
+  const { ctx, page } = await make(1440, 1000, { dark: true });
+  await page.screenshot({ path: OUT + "/d-dark-chron.png" });
+  await page.locator('.mode-tab[data-mode="taste"]').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: OUT + "/d-dark-taste.png" });
   await ctx.close();
 }
 // Mobile
 {
-  const { ctx, page } = await makePage(390, 844, { mobile: true });
-  await metrics(page, "mobile");
-  await page.screenshot({ path: `${OUT}/m-hero.png` });
-  await shotAt(page, "#sec-notes", "m-notes");
-  await shotAt(page, "#sec-collection", "m-collection");
-  await shotAt(page, "#sec-calendar", "m-calendar");
-  await shotAt(page, "#sec-scatter", "m-scatter");
-  await shotAt(page, "#trendChart", "m-trend", 110);
-  await shotAt(page, "#sec-year", "m-year");
-  await page.goto(BASE + "#film-1304665", { waitUntil: "load" });
-  await page.waitForTimeout(1000);
-  await page.screenshot({ path: `${OUT}/m-lightbox-full.png` });
+  const { ctx, page } = await make(390, 844, { mobile: true });
+  await page.screenshot({ path: OUT + "/m-chron.png" });
+  await scrollTo(page, ".year-calendar", 58);
+  await page.screenshot({ path: OUT + "/m-calendar.png" });
+  await page.locator('.mode-tab[data-mode="archive"]').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: OUT + "/m-archive.png" });
+  await page.locator("#archiveGrid .poster-card").first().click();
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: OUT + "/m-drawer.png" });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(350);
+  await page.locator('.mode-tab[data-mode="taste"]').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: OUT + "/m-taste.png" });
   await ctx.close();
-}
-// Mobile + desktop dark
-{
-  const d = await makePage(1440, 1000, { dark: true });
-  await d.page.screenshot({ path: `${OUT}/d-dark-hero.png` });
-  await shotAt(d.page, "#sec-scatter", "d-dark-scatter");
-  await shotAt(d.page, "#sec-year", "d-dark-year");
-  await d.ctx.close();
-  const m = await makePage(390, 844, { mobile: true, dark: true });
-  await m.page.screenshot({ path: `${OUT}/m-dark-hero.png` });
-  await shotAt(m.page, "#sec-notes", "m-dark-notes");
-  await m.ctx.close();
 }
 console.log("ERRORS", JSON.stringify(errors));
 await browser.close();

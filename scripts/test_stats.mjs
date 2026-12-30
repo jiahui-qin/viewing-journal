@@ -68,6 +68,24 @@ test("年度趋势与年度回顾数据完整", () => {
   assert.equal(stats.withComment, 2);
 });
 
+test("按年章节：自动选片去重、理由透明，单部年份不凑数", () => {
+  const ch = stats.chapters[0];
+  assert.equal(ch.year, "2026");
+  assert.equal(ch.count, 6);
+  assert.equal(ch.summary, "这一年你看了 6 部。");
+  const ids = ch.picks.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ch.picks.length >= 2 && ch.picks.length <= 4);
+  assert.ok(ch.picks.every((p) => p.reason && p.detail));
+  // 只有 1 部的年份：只给“唯一一部”，不凑满 4 张
+  const one = processMovies([{ subject_id: "9", title: "独一部", my_rating: 4, my_date: "2014-05-01", my_comment: "还行", detail: null }], new Set());
+  const oneCh = computeStats(one).chapters[0];
+  assert.equal(oneCh.count, 1);
+  assert.equal(oneCh.picks.length, 1);
+  assert.equal(oneCh.picks[0].reason, "唯一一部");
+  assert.equal(oneCh.summary, "这一年你只看了 1 部。");
+});
+
 test("文案不写死数字，随数据变化", () => {
   assert.match(stats.desc.genre, /3 种类型/);
   assert.match(stats.desc.decade, /2020s/);

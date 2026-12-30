@@ -98,6 +98,72 @@ function processMovies(movies, posterSet) {
   });
 }
 
+// ---------- 1.5 按观看年份的章节数据（编年模式的唯一数据源） ----------
+function computeChapters(movies) {
+  const currentYear = String(new Date().getFullYear());
+  const yearsMap = new Map();
+  for (const m of movies) {
+    if (!m.myDate) continue;
+    const y = m.myDate.slice(0, 4);
+    if (!yearsMap.has(y)) yearsMap.set(y, []);
+    yearsMap.get(y).push(m);
+  }
+  const years = [...yearsMap.keys()].sort((a, b) => b.localeCompare(a));
+  const counts = Object.fromEntries(years.map((y) => [y, yearsMap.get(y).length]));
+  const topOf = (map) => { const a = [...map.entries()].sort((x, y) => y[1] - x[1]); return a.length ? { name: a[0][0], count: a[0][1] } : null; };
+  return years.map((year) => {
+    const ys = yearsMap.get(year).slice().sort((a, b) => (b.myDate || "").localeCompare(a.myDate || "") || String(a.id).localeCompare(String(b.id)));
+    const count = ys.length;
+    const prevCount = counts[String(Number(year) - 1)] || 0;
+    const delta = prevCount ? count - prevCount : null;
+    const rated = ys.filter((m) => m.myRating);
+    const fiveStar = rated.filter((m) => m.myRating === 5).length;
+    const avgMy = rated.length ? +(rated.reduce((s, m) => s + m.myRating, 0) / rated.length).toFixed(2) : null;
+    const withDb = ys.filter((m) => m.doubanRating != null);
+    const avgDouban = withDb.length ? +(withDb.reduce((s, m) => s + m.doubanRating, 0) / withDb.length).toFixed(1) : null;
+    const monthMap = new Map();
+    for (const m of ys) tally(monthMap, m.myDate.slice(0, 7));
+    let peakMonth = null;
+    for (const [month, c] of monthMap) if (!peakMonth || c > peakMonth.count) peakMonth = { month, count: c };
+    const gMap = new Map(), cMap = new Map();
+    for (const m of ys) { for (const g of m.genres) tally(gMap, g); for (const c of m.countries) tally(cMap, c); }
+    const dayMap = new Map();
+    for (const m of ys) tally(dayMap, m.myDate);
+    const days = [...dayMap.entries()].map(([date, c]) => ({ date, count: c })).sort((a, b) => a.date.localeCompare(b.date));
+
+    // 自动策展：每部只挂一个透明理由，按优先级去重；稀疏年份不凑数
+    const picks = [];
+    const used = new Set();
+    const addPick = (m, reason, detail) => { if (!m || used.has(m.id) || picks.length >= 4) return; used.add(m.id); picks.push({ id: m.id, reason, detail }); };
+    const rateText = (m) => m.myRating ? `${m.myRating}★` : "看过，未打分";
+    if (count === 1) {
+      addPick(ys[0], "唯一一部", rateText(ys[0]));
+    } else {
+      const ratingPool = ys.filter((m) => m.myRating);
+      const maxRating = ratingPool.length ? Math.max(...ratingPool.map((m) => m.myRating)) : 0;
+      const top = ratingPool.slice().sort((a, b) => b.myRating - a.myRating || (b.doubanRating ?? 0) - (a.doubanRating ?? 0) || (b.myComment || "").length - (a.myComment || "").length || (b.myDate || "").localeCompare(a.myDate || ""))[0];
+      if (top) addPick(top, maxRating >= 4 ? "年度高光" : "当年最高分", `${rateText(top)}` + (top.myComment ? ` · 写了 ${top.myComment.length} 字` : ""));
+      addPick(ys[0], "最后一部", `${ys[0].myDate.slice(5).replace("-", ".")} · ${rateText(ys[0])}`);
+      const longest = ys.filter((m) => m.myComment && m.myComment.length >= 12 && !used.has(m.id)).sort((a, b) => b.myComment.length - a.myComment.length)[0];
+      if (longest) addPick(longest, "写得最长的一次", `${longest.myComment.length} 字 · ${rateText(longest)}`);
+      const divPool = ys
+        .filter((m) => m.myRating && m.doubanRating != null && !used.has(m.id))
+        .map((m) => ({ m, diff: m.myRating - m.doubanRating / 2 }))
+        .filter((x) => Math.abs(x.diff) >= 1)
+        .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+      if (divPool.length) addPick(divPool[0].m, "和豆瓣差得最远", `我 ${divPool[0].m.myRating}★ / 豆瓣 ${divPool[0].m.doubanRating}`);
+    }
+    const summary = count === 1
+      ? "这一年你只看了 1 部。"
+      : `这一年你看了 ${count} 部` + (prevCount ? (delta > 0 ? `，比去年多 ${delta} 部` : delta < 0 ? `，比去年少 ${-delta} 部` : "，和去年一样多") : "") + "。";
+    const metaParts = [];
+    if (peakMonth) metaParts.push(`${parseInt(peakMonth.month.slice(5, 7), 10)} 月最密（${peakMonth.count} 部）`);
+    if (fiveStar) metaParts.push(`五星 ${fiveStar} 部`);
+    if (avgMy != null) metaParts.push(`均分 ${avgMy}★`);
+    return { year, inProgress: year === currentYear, count, prevCount, delta, fiveStar, avgMy, avgDouban, peakMonth, topGenre: topOf(gMap), topCountry: topOf(cMap), latestDay: days.length ? days[days.length - 1].date : null, days, summary, meta: metaParts.join(" · "), picks };
+  });
+}
+
 // ---------- 2. 统计计算 ----------
 function tally(map, key) {
   map.set(key, (map.get(key) || 0) + 1);
@@ -224,12 +290,15 @@ function computeStats(movies) {
     notes: `最近写下的 ${withComment} 条短评里，挑出六封最像私信的字句。`,
   };
 
+  const latestMovie = movies.slice().sort((a, b) => (b.myDate || "").localeCompare(a.myDate || "") || String(a.id).localeCompare(String(b.id)))[0];
   return {
     total, withDetail, missingDetail, withComment, dateRange, dataThrough,
     totalDays, totalMins, ratingDist, ratedCount, fiveStar,
     genreCounts, countryCounts, decadeDist, monthDist, watchYears, yearTrend, dayCounts,
     topDirectors, topActors, treasures, overhyped, peakMonth, topGenre, topCountry,
     recentNoteIds, desc,
+    chapters: computeChapters(movies),
+    latestId: latestMovie ? latestMovie.id : null,
   };
 }
 
@@ -364,6 +433,134 @@ function buildHtml({ cssInline, appJs, dataJs, fontsCss, stats, note, movies, ge
   return html;
 }
 
+// ---------- 5b. 三卷结构（编年 / 片库 / 口味）的静态预渲染 ----------
+function coverLatestHtml(stats, byId) {
+  const m = byId.get(stats.latestId);
+  if (!m) return "";
+  const dateShort = m.myDate ? m.myDate.slice(5).replace("-", ".") : "";
+  const rate = m.myRating ? starsText(m.myRating) : "看过，未打分";
+  return `<button class="latest-card" type="button" data-open-film="${escapeHtml(m.id)}" aria-label="从《${escapeHtml(m.title)}》读起">
+    <span class="latest-kicker">最近看过 · ${escapeHtml(dateShort)}</span>
+    <span class="latest-main">
+      <span class="latest-poster">${posterMedia(m.poster, m.title)}</span>
+      <span class="latest-info">
+        <span class="latest-title">${escapeHtml(m.title)}</span>
+        <span class="latest-rate">${rate}</span>
+        ${m.myComment ? `<q class="latest-quote">${escapeHtml(m.myComment)}</q>` : ""}
+      </span>
+    </span>
+    <span class="latest-more">从这部读起 <span aria-hidden="true">→</span></span>
+  </button>`;
+}
+
+function yearRailHtml(chapters) {
+  return chapters.map((ch, i) => `<button class="year-item${i === 0 ? " active" : ""}" type="button" role="tab" aria-selected="${i === 0}" data-year="${ch.year}">
+    <span class="year-name">${ch.year}${ch.inProgress ? `<i class="year-live">进行中</i>` : ""}</span>
+    <em class="year-count">${ch.count}</em>
+  </button>`).join("");
+}
+
+function pickMarkup(p, m, feature) {
+  if (!m) return "";
+  const cls = feature ? "pick-feature" : "pick-row";
+  return `<button class="${cls}" type="button" data-open-film="${escapeHtml(m.id)}" aria-label="打开《${escapeHtml(m.title)}》">
+    <span class="pick-poster${feature ? "" : " small"}">${posterMedia(m.poster, m.title)}</span>
+    <span class="pick-body">
+      <span class="reason-tag">${escapeHtml(p.reason)}</span>
+      <span class="pick-title">${escapeHtml(m.title)}</span>
+      ${m.myComment ? (feature ? `<blockquote>“${escapeHtml(m.myComment)}”</blockquote>` : `<span class="pick-quote">“${escapeHtml(m.myComment)}”</span>`) : ""}
+      <span class="pick-meta">${escapeHtml(p.detail)}</span>
+    </span>
+  </button>`;
+}
+
+function chapterStaticHtml(ch, byId) {
+  const list = (ch.picks || []).map((p, i) => ({ html: pickMarkup(p, byId.get(p.id), i === 0), feature: i === 0 })).filter((x) => x.html);
+  const feature = (list.find((x) => x.feature) || {}).html || "";
+  const side = list.filter((x) => !x.feature).map((x) => x.html).join("");
+  const picks = `<div class="picks-main">${feature}</div>${side ? `<div class="picks-side">${side}</div>` : ""}`;
+  return `<div class="chapter-head">
+    <div class="chapter-title">
+      <div class="chapter-kicker">${ch.inProgress ? "进行中" : "年度小结"}</div>
+      <div class="chapter-year">${ch.year}</div>
+    </div>
+    <div class="chapter-summary">
+      <p>${escapeHtml(ch.summary)}</p>
+      <div class="chapter-meta">${escapeHtml(ch.meta)}</div>
+    </div>
+  </div>
+  <div class="picks">${picks}</div>
+  <div class="year-calendar" id="yearCalendar">
+    <div class="cal-head">
+      <div><h3>这一年的每一天</h3><p>点一天，翻到那天的观影。</p></div>
+      <span class="sr-only" id="calStatus" aria-live="polite"></span>
+    </div>
+    <div class="cal-body"><div class="cal-main" id="calMain"></div><div class="day-panel" id="dayPanel"></div></div>
+  </div>
+  <div class="chapter-foot">
+    <button class="more-link" type="button" id="viewAllYear" data-year="${ch.year}">查看 ${ch.year} 全部 ${ch.count} 部 <span aria-hidden="true">→</span></button>
+  </div>`;
+}
+
+function buildHtmlRedesign({ cssInline, appJs, dataJs, fontsCss, stats, movies, generatedAt }) {
+  let html = readSite("index.html");
+  const byId = new Map(movies.map((m) => [m.id, m]));
+  html = html.replace("<!-- BUILD:STYLE -->", `<style>\n${cssInline}\n</style>`);
+  html = html.replace("<!-- BUILD:FONTS -->", `<link rel="stylesheet" href="./fonts.css?v=${shortHash(fontsCss)}" />`);
+
+  const ogBase = SITE_URL || ".";
+  const ogImage = `${ogBase}/og.png`.replace(/^\.\//, "./");
+  const ogUrl = SITE_URL ? `${SITE_URL}/` : "";
+  const ogTags = [
+    ogUrl ? `<link rel="canonical" href="${escapeHtml(ogUrl)}" />` : "",
+    ogUrl ? `<meta property="og:url" content="${escapeHtml(ogUrl)}" />` : "",
+    `<meta property="og:site_name" content="观影手记 · The Viewing Journal" />`,
+    `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="观影手记 · The Viewing Journal" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+  ].filter(Boolean).join("\n  ");
+  html = html.replace("<!-- BUILD:OG -->", ogTags);
+
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "观影手记 · The Viewing Journal",
+    description: `一份私人的电影观看记录：${stats.total} 部电影，${stats.withComment} 条短评，${stats.dateRange.start} 至 ${stats.dateRange.end}。`,
+    numberOfItems: stats.total,
+    itemListElement: movies.slice(0, 50).map((m, i) => ({ "@type": "ListItem", position: i + 1, name: m.title, url: m.url || undefined })),
+  };
+  html = html.replace("<!-- BUILD:JSONLD -->", JSON.stringify(ld).replace(/</g, "\\u003c"));
+
+  const start = stats.dateRange.start ? stats.dateRange.start.slice(0, 7).replace("-", ".") : "—";
+  const end = stats.dateRange.end ? stats.dateRange.end.slice(0, 7).replace("-", ".") : "—";
+  const deck = `${stats.total} 部电影 · ${stats.withComment} 条短评 · 一本从 ${start} 翻到 ${end} 的观影手记。`;
+  const startYear = stats.dateRange.start ? stats.dateRange.start.slice(0, 4) : "—";
+  const endYear = stats.dateRange.end ? stats.dateRange.end.slice(0, 4) : "—";
+  const stamp = `数据截至 ${stats.dataThrough} · 生成于 ${generatedAt.slice(0, 10)} · ${stats.total} titles archived`;
+  const coverage = stats.missingDetail > 0
+    ? `${stats.withDetail} 部带完整豆瓣资料，${stats.missingDetail} 部资料暂缺（仍按看过与评分计入）`
+    : `${stats.total} 部均带完整豆瓣资料`;
+  const chapters = stats.chapters || [];
+
+  const repl = {
+    "<!-- BUILD:TITLE_DESC -->": escapeHtml(`${stats.total} 部电影、${stats.withComment} 条短评的私人观影编年，以杂志编辑风呈现。数据来源：豆瓣电影。`),
+    "<!-- BUILD:DECK -->": escapeHtml(deck),
+    "<!-- BUILD:COVER_META -->": `<span><b>${stats.total}</b> 部电影</span><span><b>${stats.withComment}</b> 条短评</span><span><b>${startYear}—${endYear}</b></span><span>数据截至 <b>${escapeHtml(stats.dataThrough)}</b></span>`,
+    "<!-- BUILD:COVER_LATEST -->": coverLatestHtml(stats, byId),
+    "<!-- BUILD:YEAR_RAIL -->": yearRailHtml(chapters),
+    "<!-- BUILD:CHAPTER -->": chapters[0] ? chapterStaticHtml(chapters[0], byId) : "",
+    "<!-- BUILD:COVERAGE -->": escapeHtml(coverage),
+    "<!-- BUILD:STAMP -->": escapeHtml(stamp),
+  };
+  for (const [k, v] of Object.entries(repl)) html = html.split(k).join(v);
+
+  html = html.replace('src="./data.js"', `src="./data.js?v=${shortHash(dataJs)}"`);
+  html = html.replace('src="./app.js"', `src="./app.js?v=${shortHash(appJs)}"`);
+  return html;
+}
+
 // ---------- 6. 主流程 ----------
 function main() {
   const t0 = Date.now();
@@ -394,7 +591,7 @@ function main() {
     if (existsSync(join(SITE_DIR, f))) cpSync(join(SITE_DIR, f), join(DIST_DIR, f));
   }
 
-  const htmlOut = buildHtml({ cssInline: readSite("style.css"), appJs, dataJs, fontsCss, stats, note, movies: processed, generatedAt });
+  const htmlOut = buildHtmlRedesign({ cssInline: readSite("style.css"), appJs, dataJs, fontsCss, stats, note, movies: processed, generatedAt });
   writeFileSync(join(DIST_DIR, "index.html"), htmlOut, "utf8");
 
   let copied = 0;

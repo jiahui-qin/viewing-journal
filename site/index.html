@@ -6,7 +6,6 @@
 <title>观影手记 · The Viewing Journal</title>
 <meta name="description" content="<!-- BUILD:TITLE_DESC -->" />
 <meta name="theme-color" content="#faf8f4" />
-<!-- Open Graph / 社交分享卡片（构建时注入图片与尺寸） -->
 <meta property="og:type" content="website" />
 <meta property="og:title" content="观影手记 · The Viewing Journal" />
 <meta property="og:description" content="一份私人的电影观看记录，以杂志编辑风呈现。数据来源：豆瓣电影。" />
@@ -15,13 +14,12 @@
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 <!-- BUILD:FONTS -->
 <script>
-/* 主题预判：在任何样式绘制前给 <html> 加 .dark，避免闪白；?theme=dark|light 用于分享/截图 */
 (function () {
   try {
     var q = new URLSearchParams(location.search).get("theme");
     var s = localStorage.getItem("vj-theme");
     var d = q ? q === "dark" : (s ? s === "dark" : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    if (d) { document.documentElement.classList.add("dark"); document.querySelector('meta[name="theme-color"]').setAttribute("content", "#14131a"); }
+    if (d) { document.documentElement.classList.add("dark"); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#14131a"); }
   } catch (e) {}
 })();
 </script>
@@ -29,291 +27,178 @@
 <!-- BUILD:STYLE -->
 </head>
 <body>
-<a class="skip-link" href="#sec-collection">跳到片单正文</a>
+<a class="skip-link" href="#chronView">跳到正文</a>
 
-<!-- 顶部导航 -->
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="topbar-left">
-      <a class="topbar-brand" href="#top">观影手记</a>
-      <button class="nav-toggle" id="navToggle" type="button" aria-label="展开目录" aria-expanded="false" aria-controls="topNav">☰</button>
+    <a class="topbar-brand" id="brandLink" href="#top">观影手记</a>
+    <div class="mode-tabs" role="tablist" aria-label="阅读模式">
+      <button class="mode-tab active" type="button" role="tab" id="tab-chron" data-mode="chron" aria-selected="true" aria-controls="chronView">编年</button>
+      <button class="mode-tab" type="button" role="tab" id="tab-archive" data-mode="archive" aria-selected="false" aria-controls="archiveView">片库</button>
+      <button class="mode-tab" type="button" role="tab" id="tab-taste" data-mode="taste" aria-selected="false" aria-controls="tasteView">口味</button>
     </div>
-    <nav id="topNav" aria-label="页面目录">
-      <ul class="toc" id="toc"></ul>
-    </nav>
-    <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换至夜间模式">
-      <span class="tt-icon" aria-hidden="true">☾</span><span class="tt-label">夜间</span>
-    </button>
+    <div class="topbar-actions">
+      <button class="search-open" id="paletteOpen" type="button" aria-label="搜索全档，快捷键斜杠或 Ctrl+K"><span aria-hidden="true">⌕</span><span class="so-label">搜索</span><kbd>/</kbd></button>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换至夜间模式">
+        <span class="tt-icon" aria-hidden="true">☾</span><span class="tt-label">夜间</span>
+      </button>
+    </div>
   </div>
 </header>
 
-<main>
-<!-- 刊头 -->
-<section class="masthead" id="top">
-  <div class="container">
-    <p class="kicker">A Personal Cinema Ledger</p>
-    <h1 class="masthead-title" id="mastheadTitle">观影<span class="accent">手记</span></h1>
-    <p class="masthead-sub">The Viewing Journal — 一份与电影共度的私人编年</p>
-    <p class="masthead-deck" id="mastheadDeck"><!-- BUILD:DECK --></p>
-    <div class="masthead-actions">
-      <a class="btn btn-primary" href="#sec-collection">浏览片单 <span aria-hidden="true">↓</span></a>
-      <button class="btn btn-ghost" id="heroRandom" type="button">随机翻一部</button>
-      <a class="btn btn-ghost" href="#sec-notes">读最近手记</a>
+<main id="top">
+<!-- ============ 卷一 · 编年 ============ -->
+<section class="view" id="chronView" role="tabpanel" aria-labelledby="tab-chron">
+  <header class="cover">
+    <div class="container cover-grid">
+      <div class="cover-main">
+        <p class="kicker">A Personal Cinema Ledger</p>
+        <h1 class="cover-title">观影<span class="accent">手记</span></h1>
+        <p class="cover-sub">The Viewing Journal — 一份与电影共度的私人编年</p>
+        <p class="cover-deck" id="coverDeck"><!-- BUILD:DECK --></p>
+        <div class="cover-meta" id="coverMeta"><!-- BUILD:COVER_META --></div>
+        <div class="cover-actions">
+          <button class="btn btn-ghost" id="coverRandom" type="button">随机翻开一部</button>
+          <button class="link-btn" id="coverSearch" type="button">搜片名、导演或你写过的字...</button>
+        </div>
+      </div>
+      <div class="cover-latest" id="coverLatest"><!-- BUILD:COVER_LATEST --></div>
     </div>
-    <div class="masthead-meta" id="mastheadMeta"><!-- BUILD:MASTHEAD_META --></div>
-    <div class="masthead-ornament" aria-hidden="true"></div>
+  </header>
+  <div class="container chron-layout">
+    <aside class="year-rail-wrap" aria-label="按观看年份">
+      <div class="year-rail" id="yearRail" role="tablist" aria-label="选择观看年份"><!-- BUILD:YEAR_RAIL --></div>
+    </aside>
+    <div class="chapter" id="chapter"><!-- BUILD:CHAPTER --></div>
   </div>
 </section>
 
-<!-- 卷首语 -->
-<section class="editor-note" id="sec-note">
-  <div class="container">
-    <p class="kicker">Editor's Note · 卷首语</p>
-    <p class="lead" id="editorNoteBody"><!-- BUILD:NOTE_BODY --></p>
-    <div class="editor-note-grid">
-      <p><span class="label">观影跨度 Span</span><span id="noteSpan"><!-- BUILD:NOTE_SPAN --></span></p>
-      <p><span class="label">观影最盛之月 Peak Month</span><span id="notePeak"><!-- BUILD:NOTE_PEAK --></span></p>
-      <p><span class="label">最常涉足之类型 Genre</span><span id="noteGenre"><!-- BUILD:NOTE_GENRE --></span></p>
-      <p><span class="label">最常到访之国度 Country</span><span id="noteCountry"><!-- BUILD:NOTE_COUNTRY --></span></p>
-    </div>
+<!-- ============ 卷二 · 片库 ============ -->
+<section class="view" id="archiveView" role="tabpanel" aria-labelledby="tab-archive" hidden>
+  <div class="container view-head">
+    <p class="kicker">Archive · 片库</p>
+    <h2>1907 部，直接搜。</h2>
+    <p class="desc">搜片名、导演、演员，也搜你写过的字。筛选条件可单独撤下，链接可以直接分享。</p>
   </div>
-</section>
-
-<!-- 新近手记 -->
-<section class="recent-notes" id="sec-notes">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Latest Notes</p>
-      <h2>新近手记</h2>
-      <p class="desc"><!-- BUILD:NOTE_DESC --></p>
+  <div class="container archive-shell">
+    <div class="archive-search-row">
+      <div class="archive-search">
+        <input type="search" id="f-search" placeholder="搜片名、导演、演员，或你写过的字..." aria-label="搜索片库" autocomplete="off" aria-controls="f-suggest" aria-autocomplete="list" aria-expanded="false" />
+        <ul class="suggest" id="f-suggest" role="listbox" aria-label="搜索建议" hidden></ul>
+      </div>
+      <button class="ctrl-btn" id="f-reset" type="button">重置筛选</button>
     </div>
-    <div class="notes-grid" id="recentNotes"><!-- BUILD:NOTES --></div>
-  </div>
-</section>
-
-<!-- 数据仪表 -->
-<section id="sec-numbers">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">By the Numbers</p>
-      <h2>数说观影</h2>
-      <p class="desc"><!-- BUILD:NUMBERS_DESC --></p>
+    <div class="archive-filters" id="archiveFilters" aria-label="片库筛选">
+      <div class="control"><label>观看年份</label><div class="chip" id="f-watchYear"></div></div>
+      <div class="control"><label>上映年份</label><div class="chip" id="f-year"></div></div>
+      <div class="control"><label>上映年代</label><div class="chip" id="f-decade"></div></div>
+      <div class="control"><label>我的评分</label><div class="chip" id="f-rating"></div></div>
+      <div class="control"><label>类型</label><div class="chip" id="f-genre"></div></div>
+      <div class="control"><label>国家/地区</label><div class="chip" id="f-country"></div></div>
+      <div class="control"><label>排列</label><div class="chip" id="f-sort"></div></div>
     </div>
-    <div class="numbers-grid" id="numbersGrid"><!-- BUILD:NUMBERS --></div>
-  </div>
-</section>
-
-<!-- 片单主体 -->
-<section id="sec-collection">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">The Collection</p>
-      <h2>片单</h2>
-      <p class="desc">点击海报，展开一封写给这部电影的私信。默认按观看时间排成一条线，也可切到“按评分分卷”。</p>
+    <div class="collection-status archive-status">
+      <span class="collection-count" id="archiveCount" aria-live="polite"></span>
+      <span class="collection-active" id="activeFilters"></span>
     </div>
-    <div class="collection-controls" id="controls" aria-label="片单筛选">
-      <div class="control">
-        <label for="f-year">上映年份</label>
-        <div class="chip" id="f-year"></div>
-      </div>
-      <div class="control">
-        <label for="f-rating">我的评分</label>
-        <div class="chip" id="f-rating"></div>
-      </div>
-      <div class="control">
-        <label for="f-genre">类型</label>
-        <div class="chip" id="f-genre"></div>
-      </div>
-      <div class="control">
-        <label for="f-country">国家/地区</label>
-        <div class="chip" id="f-country"></div>
-      </div>
-      <div class="control">
-        <label for="f-sort">排列</label>
-        <div class="chip" id="f-sort"></div>
-      </div>
-      <div class="control">
-        <label for="f-group">分组</label>
-        <div class="chip" id="f-group"></div>
-      </div>
-      <div class="control control-search">
-        <label for="f-search">搜索</label>
-        <input type="search" id="f-search" placeholder="搜索片名、导演、演员或短评…" aria-label="搜索片单" autocomplete="off" aria-describedby="searchStatus" />
-        <ul class="suggest" id="f-suggest" role="listbox" hidden></ul>
-      </div>
-      <div class="control control-actions">
-        <button class="ctrl-btn" id="f-random" type="button">随机一部</button>
-        <button class="ctrl-btn" id="f-reset" type="button">重置筛选</button>
-      </div>
-    </div>
-    <div class="collection-status">
-      <span class="collection-count" id="collCount" aria-live="polite"></span>
-      <span class="collection-active" id="collActive"></span>
-    </div>
-    <div class="collection-volumes" id="posterGrid"></div>
+    <div class="archive-grid poster-grid" id="archiveGrid"></div>
     <div class="load-more-wrap" id="loadMoreWrap" hidden>
-      <button class="load-more" id="loadMore" type="button">再展开 <span id="loadMoreN">24</span> 部</button>
+      <button class="load-more" id="loadMore" type="button">继续展开</button>
     </div>
   </div>
 </section>
 
-<!-- 观影日历 -->
-<section id="sec-calendar">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">The Calendar</p>
-      <h2>观影日历</h2>
-      <p class="desc">每一个色块的深浅，都是那个日子被电影填满的程度。默认展示最近六年，可展开全部年份。</p>
-    </div>
-    <p class="mobile-hint cal-hint" aria-hidden="true">← 左右滑动，所有年份一起看 →</p>
-    <div class="calendar-grid reveal" id="calendarChart"></div>
-    <div class="calendar-foot">
-      <div class="calendar-legend" aria-hidden="true">
-        <span class="lg-item"><span class="sw" style="background:var(--cal-empty)"></span>无</span>
-        <span class="lg-item">少</span>
-        <span class="swatches" id="calendarLegend"></span>
-        <span class="lg-item">多</span>
+<!-- ============ 卷三 · 口味 ============ -->
+<section class="view" id="tasteView" role="tabpanel" aria-labelledby="tab-taste" hidden>
+  <div class="container view-head">
+    <p class="kicker">Taste · 口味</p>
+    <h2>数字里的你。</h2>
+    <p class="desc">只回答三个问题：你和豆瓣哪里意见不同、你的口味由什么构成、这些年你变了没有。</p>
+  </div>
+  <div class="container taste-shell">
+    <section class="taste-module" id="tasteDivergence">
+      <div class="module-head">
+        <div><p class="kicker">01 · Divergence</p><h3>你和豆瓣差得最远的地方</h3></div>
+        <p class="module-desc">只列出分歧最大的少数几部，其余全量不再用上千个气泡互相遮住。</p>
       </div>
-      <button class="ctrl-btn" id="calToggle" type="button" hidden>展开全部年份</button>
-    </div>
+      <p class="taste-insight" id="divergenceInsight"></p>
+      <div class="diverge-chart" id="divergenceChart"></div>
+      <div class="diverge-cols">
+        <div class="col">
+          <h4>我高它低 · 独爱宝藏</h4>
+          <p class="muted note-sub">豆瓣人数 ≥ 1000，你比豆瓣更宽容。</p>
+          <ul class="film-list" id="treasureList"></ul>
+        </div>
+        <div class="col">
+          <h4>我低它高 · 大众力捧，我独无感</h4>
+          <p class="muted note-sub">豆瓣人数 ≥ 10000，你比豆瓣更苛刻。</p>
+          <ul class="film-list" id="overhypedList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="taste-module" id="tasteComposition">
+      <div class="module-head">
+        <div><p class="kicker">02 · Composition</p><h3>你的口味由什么构成</h3></div>
+        <p class="module-desc">一个可切换的构成图代替原来的一排图表。点任意一条，直接查看对应片单。</p>
+      </div>
+      <div class="seg" id="compTabs" role="tablist" aria-label="构成维度">
+        <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-comp="genre">类型</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-comp="country">国家</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-comp="decade">年代</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-comp="director">导演</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-comp="actor">演员</button>
+      </div>
+      <div class="comp-list" id="compBars"></div>
+      <p class="bar-tail" id="compNote"></p>
+    </section>
+
+    <section class="taste-module" id="tasteTime">
+      <div class="module-head">
+        <div><p class="kicker">03 · Time</p><h3>这些年你变了没有</h3></div>
+        <p class="module-desc">柱是每年观影量，折线是年均私人评分；年评分不足 5 部的年份只画空心点。点柱子可以翻到那一年。</p>
+      </div>
+      <div class="chart-wrap reveal" id="timeWrap"><svg id="timeChart" role="img" aria-label="每年观影量与年均私人评分趋势图"></svg></div>
+      <div class="time-jumps" id="timeJumps"></div>
+    </section>
   </div>
 </section>
+</main>
 
-<!-- 品味坐标 -->
-<section id="sec-scatter">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Taste Coordinates</p>
-      <h2>品味坐标</h2>
-      <p class="desc">横轴为豆瓣评分，纵轴为我的评分（每星折成两分，与豆瓣十分制对齐）——分歧之处，方见性情。</p>
-    </div>
-    <p class="mobile-hint" aria-hidden="true">左右滑动查看完整图表 →</p>
-    <div class="chart-wrap reveal"><div class="chart-scroll"><svg id="scatterChart" role="img" aria-label="品味坐标散点图"></svg></div></div>
-    <div class="scatter-legend" id="scatterLegend" hidden>
-      <span class="lg"><span class="mk mk-dot" aria-hidden="true"></span>其他影片</span>
-      <span class="lg"><span class="mk mk-gold" aria-hidden="true"></span>独爱宝藏（我高，豆瓣低）</span>
-      <span class="lg"><span class="mk mk-dia" aria-hidden="true"></span>大众力捧，我独无感</span>
-      <span class="lg lg-note">虚线：口味一致线（豆瓣 = 我的评分 × 2）</span>
-    </div>
-    <div class="scatter-note">
-      <div class="col">
-        <h4><span class="kicker">Hidden Gems</span>独爱宝藏</h4>
-        <p class="muted note-sub">豆瓣平淡，我却奉若至宝。<span class="note-rule">豆瓣评分人数 ≥ 1000</span></p>
-        <ul class="film-list" id="treasureList"></ul>
-      </div>
-      <div class="col">
-        <h4><span class="kicker">Not For Me</span>大众力捧，我独无感</h4>
-        <p class="muted note-sub">盛名之下，我独缺席。<span class="note-rule">豆瓣评分人数 ≥ 10000</span></p>
-        <ul class="film-list" id="overhypedList"></ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 类型光谱 + 地理版图 -->
-<section id="sec-spectrum">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Spectrum &amp; Atlas</p>
-      <h2>光谱与版图</h2>
-      <p class="desc"><span id="spectrumDesc">类型与地域的两组坐标，照见口味的来处。</span></p>
-    </div>
-    <div class="spectrum-grid reveal">
-      <div class="spectrum-col">
-        <h3 class="sub-head"><span class="kicker">Genre Spectrum</span>类型光谱<span class="sub-note" id="genreNote"></span></h3>
-        <div class="bar-list" id="genreBars"></div>
-      </div>
-      <div class="spectrum-col">
-        <h3 class="sub-head"><span class="kicker">Atlas</span>地理版图<span class="sub-note" id="countryNote"></span></h3>
-        <div class="bar-list" id="countryBars"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 年代河流 + 评分趋势 -->
-<section id="sec-time">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Time in Motion</p>
-      <h2>时间的两条河</h2>
-      <p class="desc" id="decadeDesc"><!-- BUILD:DECADE_DESC --></p>
-    </div>
-    <div class="time-block reveal">
-      <h3 class="sub-head"><span class="kicker">Decades</span>年代河流</h3>
-      <p class="mobile-hint" aria-hidden="true">左右滑动查看完整图表 →</p>
-      <div class="chart-wrap"><div class="chart-scroll"><svg id="decadeChart" role="img" aria-label="上映年代分布面积图"></svg></div></div>
-    </div>
-    <div class="time-block reveal">
-      <h3 class="sub-head"><span class="kicker">Rating Trend</span>评分趋势<span class="sub-note">柱：年观影量（右轴）· 折线：年均私人评分（左轴，仅计已评分；年评分不足 5 部只画空心点）</span></h3>
-      <p class="mobile-hint" aria-hidden="true">左右滑动查看完整图表 →</p>
-      <div class="chart-wrap"><div class="chart-scroll"><svg id="trendChart" role="img" aria-label="每年观影量与年均私人评分趋势图"></svg></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- 常驻创作者 -->
-<section id="sec-company">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Repertory Company</p>
-      <h2>常驻创作者</h2>
-      <p class="desc">那些反复出现在我片单上的名字。点名字，看看我为他们看过哪些片。</p>
-    </div>
-    <div class="two-col reveal">
-      <div>
-        <h3 class="sub-head"><span class="kicker">Directors</span>导演<span class="sub-note">看过 ≥ 3 部</span></h3>
-        <ol class="rank-list" id="directorRank"></ol>
-      </div>
-      <div>
-        <h3 class="sub-head"><span class="kicker">Actors</span>演员<span class="sub-note">看过 ≥ 5 部</span></h3>
-        <ol class="rank-list" id="actorRank"></ol>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 年度回顾 -->
-<section id="sec-year">
-  <div class="container">
-    <div class="section-head">
-      <p class="kicker">Year in Review</p>
-      <h2>年度回顾</h2>
-      <p class="desc">每一年，都是一座小宇宙。</p>
-    </div>
-    <div class="year-tabs" id="yearTabs" role="tablist" aria-label="选择年份"></div>
-    <div id="yearPanels"></div>
-  </div>
-</section>
-
-<!-- 版权页 -->
 <footer class="colophon" id="sec-colophon">
   <div class="container">
     <div class="orn film-strip" aria-hidden="true"></div>
     <p class="colophon-title">观影手记 · The Viewing Journal</p>
     <p>数据来源：豆瓣电影 · 由静态站点呈现。</p>
     <p class="coverage" id="colophonCoverage"><!-- BUILD:COVERAGE --></p>
-    <p class="stamp" id="colophonStamp"><!-- BUILD:COLOPHON_STAMP --></p>
+    <p class="stamp" id="colophonStamp"><!-- BUILD:STAMP --></p>
     <button class="back-top" id="backTop" type="button">回到刊头 <span aria-hidden="true">↑</span></button>
   </div>
 </footer>
-</main>
 
 <noscript>
-  <div class="noscript-note">本页的图表、筛选与灯箱需要 JavaScript 才能展开；卷首语、数据概览与片单基本信息已静态写入页面。</div>
+  <div class="noscript-note">图表、筛选与影片抽屉需要 JavaScript 才能展开；刊头、最新影片与 2026 年章节的编辑内容已静态写入页面。</div>
 </noscript>
 
-<!-- 滚动进度条：贴底超细暗红线，如电影播放进度 -->
 <div class="scroll-progress" aria-hidden="true"><div class="scroll-progress-bar" id="scrollProgress"></div></div>
 <button class="to-top" id="toTop" type="button" aria-label="回到顶部" hidden>↑</button>
-
-<!-- 灯箱 -->
-<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lbTitle" hidden>
-  <div class="lightbox-card" id="lightboxCard"></div>
-</div>
-
-<!-- 图表 tooltip -->
 <div class="chart-tip" id="chartTip" role="status" aria-live="polite"></div>
+
+<dialog class="film-dialog" id="filmDialog" aria-labelledby="filmDialogTitle">
+  <div class="film-dialog-inner" id="filmCard"></div>
+</dialog>
+
+<dialog class="palette-dialog" id="paletteDialog" aria-label="搜索全档">
+  <div class="palette-panel">
+    <div class="palette-input-wrap">
+      <span class="palette-icon" aria-hidden="true">⌕</span>
+      <input type="text" id="paletteInput" placeholder="搜片名、导演、演员，或你写过的字..." autocomplete="off" spellcheck="false" aria-label="搜索全档" aria-controls="paletteResults" role="combobox" aria-expanded="false" />
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="palette-results" id="paletteResults" role="listbox" aria-label="搜索结果"></ul>
+    <div class="palette-hint">↑↓ 选择 · Enter 打开影片 · Esc 关闭</div>
+  </div>
+</dialog>
 
 <script src="./data.js"></script>
 <script src="./app.js"></script>
