@@ -10,6 +10,8 @@
   const NOTE = DATA.note || {};
   const MOVIES = DATA.movies || [];
   const MOVIE_BY_ID = new Map(MOVIES.map((m) => [m.id, m]));
+  // 灯箱在无当前筛选上下文时按观看日期倒序翻页（避免沿用数据文件的任意存储顺序）
+  const ALL_BY_DATE = MOVIES.slice().sort((a, b) => (b.myDate || "").localeCompare(a.myDate || "") || String(a.id).localeCompare(String(b.id)));
   const DOC_EL = document.documentElement;
 
   const $ = (s, el = document) => el.querySelector(s);
@@ -161,11 +163,25 @@
   function initNavToggle() {
     const btn = $("#navToggle"), nav = $("#topNav");
     if (!btn || !nav) return;
-    btn.addEventListener("click", () => {
+    const closeNav = () => {
+      nav.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      btn.textContent = "☰";
+    };
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
       const open = nav.classList.toggle("open");
       btn.setAttribute("aria-expanded", String(open));
       btn.textContent = open ? "✕" : "☰";
     });
+    // 点击菜单外部、按 Esc 或回到桌面宽度时自动收起
+    document.addEventListener("click", (e) => {
+      if (nav.classList.contains("open") && !nav.contains(e.target) && !btn.contains(e.target)) closeNav();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && nav.classList.contains("open")) { closeNav(); btn.focus(); }
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth > 1024 && nav.classList.contains("open")) closeNav(); });
   }
 
   // ---------- 观影日历（按年小多图，默认最近 6 年） ----------
@@ -330,7 +346,7 @@
       c.addEventListener("mouseenter", (e) => { c.setAttribute("fill-opacity", 0.55); grow(); showTip(tipHtml, e.clientX, e.clientY); });
       c.addEventListener("mousemove", (e) => showTip(tipHtml, e.clientX, e.clientY));
       c.addEventListener("mouseleave", () => { c.setAttribute("fill-opacity", baseOpacity); shrink(); hideTip(); });
-      c.addEventListener("click", () => openLightbox(p.m, MOVIES));
+      c.addEventListener("click", () => openLightbox(p.m, ALL_BY_DATE));
       svg.appendChild(c);
     });
     const legend = $("#scatterLegend");
@@ -349,10 +365,14 @@
     if (!c) return;
     if (!data.length) { c.innerHTML = '<p class="bar-tail">暂无数据</p>'; return; }
     const max = Math.max(...data.map((d) => d.count), 1);
+    const facet = opts && opts.facet ? opts.facet : "";
     c.innerHTML = data.map((d) => {
       const w = (d.count / max) * 100;
       const avg = d.avgMy != null ? `<span class="bar-avg">均 ${d.avgMy}★</span>` : "";
-      return `<div class="bar-row"><div class="name" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}${avg}</div><div class="bar-track"><div class="bar-fill" data-w="${w.toFixed(1)}"></div></div><div class="count">${d.count}</div></div>`;
+      const name = facet
+        ? `<button class="bar-link" type="button" data-facet="${facet}" data-value="${escapeHtml(d.name)}" title="筛选：${escapeHtml(d.name)}">${escapeHtml(d.name)}</button>`
+        : `<span class="bar-text">${escapeHtml(d.name)}</span>`;
+      return `<div class="bar-row"><div class="name">${name}${avg}</div><div class="bar-track"><div class="bar-fill" data-w="${w.toFixed(1)}"></div></div><div class="count">${d.count}</div></div>`;
     }).join("") + (opts && opts.tail ? `<p class="bar-tail">${escapeHtml(opts.tail)}</p>` : "");
     requestAnimationFrame(() => { $$(".bar-fill", c).forEach((b) => { b.style.width = b.dataset.w + "%"; }); });
   }
@@ -363,13 +383,13 @@
     const cTop = countries.slice(0, SPECTRUM_TOP), cTail = countries.slice(SPECTRUM_TOP);
     const gSum = gTail.reduce((s, d) => s + d.count, 0);
     const cSum = cTail.reduce((s, d) => s + d.count, 0);
-    renderBars("#genreBars", gTop, { tail: gTail.length ? `其余 ${gTail.length} 种类型合计 ${gSum} 部` : "" });
-    renderBars("#countryBars", cTop.map((d) => ({ name: d.name, count: d.count, avgMy: null })), { tail: cTail.length ? `其余 ${cTail.length} 个国家和地区合计 ${cSum} 部` : "" });
+    renderBars("#genreBars", gTop, { facet: "genre", tail: gTail.length ? `其余 ${gTail.length} 种类型合计 ${gSum} 部` : "" });
+    renderBars("#countryBars", cTop.map((d) => ({ name: d.name, count: d.count, avgMy: null })), { facet: "country", tail: cTail.length ? `其余 ${cTail.length} 个国家和地区合计 ${cSum} 部` : "" });
     const gn = $("#genreNote"), cn = $("#countryNote");
     if (gn) gn.textContent = `展示前 ${gTop.length} / 共 ${genres.length} 种`;
     if (cn) cn.textContent = `展示前 ${cTop.length} / 共 ${countries.length} 个`;
     const desc = $("#spectrumDesc");
-    if (desc && STATS.desc) desc.textContent = `${STATS.desc.genre}${STATS.desc.atlas}`;
+    if (desc && STATS.desc) desc.textContent = `${STATS.desc.genre}${STATS.desc.atlas}点名字可直接筛选对应片单。`;
   }
 
   // ---------- 年代河流 ----------
@@ -545,7 +565,7 @@
       const card = e.target.closest(".hl-card");
       if (!card) return;
       const m = MOVIE_BY_ID.get(card.dataset.id);
-      if (m) openLightbox(m, MOVIES);
+      if (m) openLightbox(m, ALL_BY_DATE);
     });
     // 初始把最新年份滚到可见（防止手机端藏在横向滚动区右侧）
     requestAnimationFrame(() => {
@@ -642,9 +662,12 @@
     MOVIES.forEach((m) => { if (m.year) yearMap.set(m.year, (yearMap.get(m.year) || 0) + 1); });
     const years = [...yearMap.keys()].sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
     const ratingCounts = {};
-    MOVIES.forEach((m) => { if (m.myRating) ratingCounts[m.myRating] = (ratingCounts[m.myRating] || 0) + 1; });
+    let unrated = 0;
+    MOVIES.forEach((m) => { if (m.myRating) ratingCounts[m.myRating] = (ratingCounts[m.myRating] || 0) + 1; else unrated++; });
     chipDropdown($("#f-year"), years.map((y) => [y, y + " 年", yearMap.get(y)]), { allLabel: "全部年份", ariaName: "上映年份" });
-    chipDropdown($("#f-rating"), [5, 4, 3, 2, 1].map((r) => [String(r), r + " 星", ratingCounts[r] || 0]), { allLabel: "全部评分", ariaName: "我的评分" });
+    const ratingOpts = [5, 4, 3, 2, 1].map((r) => [String(r), r + " 星", ratingCounts[r] || 0]);
+    if (unrated) ratingOpts.push(["none", "未评分", unrated]);
+    chipDropdown($("#f-rating"), ratingOpts, { allLabel: "全部评分", ariaName: "我的评分" });
     chipDropdown($("#f-genre"), (STATS.genreCounts || []).map((g) => [g.name, g.name, g.count]), { allLabel: "全部类型", ariaName: "类型" });
     chipDropdown($("#f-country"), (STATS.countryCounts || []).map((c) => [c.name, c.name, c.count]), { allLabel: "全部国家/地区", ariaName: "国家/地区" });
     chipDropdown($("#f-sort"), [
@@ -673,7 +696,7 @@
         } else if (e.key === "Enter") {
           if (!box.hidden && suggestIdx >= 0) {
             const li = $$("li[data-id]", box)[suggestIdx];
-            if (li) { e.preventDefault(); const m = MOVIE_BY_ID.get(li.dataset.id); hideSuggest(); if (m) openLightbox(m, MOVIES); }
+            if (li) { e.preventDefault(); const m = MOVIE_BY_ID.get(li.dataset.id); hideSuggest(); if (m) openLightbox(m, ALL_BY_DATE); }
           } else { hideSuggest(); applyFilters(); }
         }
       });
@@ -720,7 +743,8 @@
     const q = rawQ.toLowerCase();
     let list = MOVIES.filter((m) => {
       if (year && m.year !== year) return false;
-      if (rating && String(m.myRating) !== rating) return false;
+      if (rating === "none") { if (m.myRating != null) return false; }
+      else if (rating && String(m.myRating) !== rating) return false;
       if (genre && !(m.genres || []).includes(genre)) return false;
       if (country && !(m.countries || []).includes(country)) return false;
       if (q && !m._hay.includes(q)) return false;
@@ -747,16 +771,36 @@
   function renderActiveSummary() {
     const box = $("#collActive");
     if (!box) return;
-    const bits = [];
+    const items = [];
     const y = $("#f-year")?.dataset.value, r = $("#f-rating")?.dataset.value, g = $("#f-genre")?.dataset.value, c = $("#f-country")?.dataset.value;
-    if (y) bits.push(escapeHtml(y) + " 年");
-    if (r) bits.push(escapeHtml(r) + " 星");
-    if (g) bits.push(escapeHtml(g));
-    if (c) bits.push(escapeHtml(c));
+    if (y) items.push(["year", y + " 年"]);
+    if (r) items.push(["rating", r === "none" ? "未评分" : r + " 星"]);
+    if (g) items.push(["genre", g]);
+    if (c) items.push(["country", c]);
     const rawQ = ($("#f-search")?.value || "").trim();
-    if (rawQ) bits.push("搜索「" + escapeHtml(rawQ) + "」");
-    if (($("#f-group")?.dataset.value || "timeline") === "rating") bits.push("按评分分卷");
-    box.innerHTML = bits.length ? "当前：" + bits.map((b) => `<span class="pill">${b}</span>`).join("") : "";
+    if (rawQ) items.push(["q", "搜索「" + rawQ + "」"]);
+    const sort = $("#f-sort")?.dataset.value || "date-desc";
+    if (sort !== "date-desc") items.push(["sort", "排列：" + ($("#f-sort .chip-label")?.textContent || sort)]);
+    if (($("#f-group")?.dataset.value || "timeline") === "rating") items.push(["group", "按评分分卷"]);
+    box.innerHTML = items.length
+      ? '<span class="active-label">当前：</span>' + items.map(([key, label]) => `<button class="pill" type="button" data-clear="${key}" aria-label="移除筛选：${escapeHtml(label)}"><span>${escapeHtml(label)}</span><span class="pill-x" aria-hidden="true">×</span></button>`).join("")
+      : "";
+  }
+
+  function clearActiveFilter(key) {
+    if (key === "q") {
+      const input = $("#f-search");
+      if (input) { input.value = ""; hideSuggest(); }
+      applyFilters();
+    } else if (key === "sort") {
+      $("#f-sort")?._set?.("date-desc", true);
+    } else if (key === "group") {
+      $("#f-group")?._set?.("timeline", true);
+    } else {
+      const map = { year: "#f-year", rating: "#f-rating", genre: "#f-genre", country: "#f-country" };
+      const chip = map[key] ? $(map[key]) : null;
+      if (chip) chip._set?.("", true);
+    }
   }
 
   function makeCard(m) {
@@ -782,7 +826,8 @@
 
   function renderGrid(opts = {}) {
     const root = $("#posterGrid"), count = $("#collCount"), wrap = $("#loadMoreWrap");
-    if (count) count.innerHTML = `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部`;
+    const baseCount = () => filtered.length === MOVIES.length ? `共 <b>${MOVIES.length}</b> 部` : `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部`;
+    if (count) count.innerHTML = baseCount();
     if (!root) return;
     gridGen++;
     root.innerHTML = "";
@@ -793,7 +838,7 @@
     }
     const group = $("#f-group")?.dataset.value || "timeline";
     if (group === "rating") {
-      if (count) count.innerHTML = `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部 · 每卷先展示 ${PREVIEW_N} 部`;
+      if (count) count.innerHTML = `${baseCount()} · 每卷先展示 ${PREVIEW_N} 部`;
       const buckets = new Map([[5, []], [4, []], [3, []], [2, []], [0, []]]);
       filtered.forEach((m) => buckets.get(volKeyOf(m)).push(m));
       VOLUMES.forEach((v) => {
@@ -842,12 +887,14 @@
     if (filtered.length > visibleCount && wrap) {
       wrap.hidden = false;
       const btn = $("#loadMore");
-      if (btn) btn.textContent = `再展开 ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} 部（已展开 ${show.length} / ${filtered.length}）`;
+      if (btn) btn.textContent = `继续展开 ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} 部 · 还剩 ${filtered.length - visibleCount} 部`;
     }
   }
   function writeGridCount(shown) {
     const el2 = $("#collCount");
-    if (el2) el2.innerHTML = `已展开 <b>${shown}</b> / 命中 ${filtered.length} 部（共 ${MOVIES.length} 部）`;
+    if (!el2) return;
+    const base = filtered.length === MOVIES.length ? `共 <b>${MOVIES.length}</b> 部` : `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部`;
+    el2.innerHTML = shown < filtered.length ? `${base} · 已展开 ${shown} 部` : base;
   }
 
   // ---------- 搜索建议 ----------
@@ -1023,9 +1070,9 @@
   function openLightbox(m, list, opts = {}) {
     if (!m) return;
     lbLastFocus = document.activeElement;
-    lbList = (list && list.length ? list.slice() : MOVIES);
+    lbList = (list && list.length ? list.slice() : ALL_BY_DATE);
     let idx = lbList.findIndex((x) => x.id === m.id);
-    if (idx < 0) { lbList = MOVIES; idx = lbList.findIndex((x) => x.id === m.id); }
+    if (idx < 0) { lbList = ALL_BY_DATE; idx = lbList.findIndex((x) => x.id === m.id); }
     if (idx < 0) return;
     lbIndex = idx;
     renderLightbox();
@@ -1059,9 +1106,9 @@
       const movie = MOVIE_BY_ID.get(id);
       if (movie && lb.hidden) {
         lbLastFocus = document.activeElement;
-        lbList = filtered.includes(movie) ? filtered.slice() : MOVIES;
+        lbList = filtered.includes(movie) ? filtered.slice() : ALL_BY_DATE;
         lbIndex = lbList.findIndex((x) => x.id === movie.id);
-        if (lbIndex < 0) { lbList = MOVIES; lbIndex = lbList.findIndex((x) => x.id === movie.id); }
+        if (lbIndex < 0) { lbList = ALL_BY_DATE; lbIndex = lbList.findIndex((x) => x.id === movie.id); }
         renderLightbox();
         showLightboxDom();
       }
@@ -1125,12 +1172,16 @@
   }
   function initScrollProgress() {
     const bar = $("#scrollProgress");
-    if (!bar) return;
+    const toTop = $("#toTop");
+    if (!bar && !toTop) return;
     let ticking = false;
     const update = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const w = max > 0 ? (window.scrollY / max) * 100 : 0;
-      bar.style.width = Math.min(100, Math.max(0, w)) + "%";
+      if (bar) {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const w = max > 0 ? (window.scrollY / max) * 100 : 0;
+        bar.style.width = Math.min(100, Math.max(0, w)) + "%";
+      }
+      if (toTop) toTop.hidden = window.scrollY < Math.max(720, window.innerHeight * 1.25);
       ticking = false;
     };
     window.addEventListener("scroll", () => { if (!ticking) { requestAnimationFrame(update); ticking = true; } }, { passive: true });
@@ -1141,7 +1192,7 @@
   // ---------- 全局事件绑定 ----------
   function initBindings() {
     $("#heroRandom")?.addEventListener("click", () => {
-      const pool = MOVIES.length ? MOVIES : [];
+      const pool = ALL_BY_DATE;
       if (!pool.length) return;
       openLightbox(pool[Math.floor(Math.random() * pool.length)], pool);
     });
@@ -1151,10 +1202,22 @@
       openLightbox(pool[Math.floor(Math.random() * pool.length)], pool);
     });
     $("#f-reset")?.addEventListener("click", () => resetFilters());
-    $("#backTop")?.addEventListener("click", () => {
+    const backToTop = () => {
       window.scrollTo({ top: 0, behavior: "smooth" });
       const h = $("#mastheadTitle");
       if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+    };
+    $("#backTop")?.addEventListener("click", backToTop);
+    $("#toTop")?.addEventListener("click", backToTop);
+    // 当前筛选 pills 可单独移除
+    $("#collActive")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-clear]");
+      if (b) { clearActiveFilter(b.dataset.clear); $("#collActive .pill")?.focus?.(); }
+    });
+    // 类型 / 国家条：点名字跳到对应片单筛选
+    $("#sec-spectrum")?.addEventListener("click", (e) => {
+      const b = e.target.closest(".bar-link");
+      if (b) filterByFacet(b.dataset.facet, b.dataset.value);
     });
     // 片单点击委托：海报卡 / 重置 / 分卷展开
     const gridRoot = $("#posterGrid");
@@ -1207,6 +1270,22 @@
       const b = e.target.closest(".creator-link");
       if (b) filterByQuery(b.dataset.name);
     });
+    // 点灯箱遮罩关闭 + 手机左右滑动翻片
+    $("#lightbox")?.addEventListener("click", (e) => { if (e.target.id === "lightbox") closeLightbox(); });
+    const lbCard = $("#lightboxCard");
+    let touchX = 0, touchY = 0, touchAt = 0;
+    lbCard?.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; touchAt = Date.now();
+    }, { passive: true });
+    lbCard?.addEventListener("touchend", (e) => {
+      if (!touchX) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchX, dy = t.clientY - touchY;
+      touchX = 0;
+      if (Date.now() - touchAt > 650) return;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) navigateLightbox(dx < 0 ? 1 : -1);
+    }, { passive: true });
     // 灯箱键盘：Esc 关闭，←/→ 翻片
     document.addEventListener("keydown", (e) => {
       const lb = $("#lightbox");
@@ -1241,6 +1320,17 @@
     lazyRender("#sec-time", () => { renderDecades(); renderTrend(); });
     lazyRender("#sec-company", renderCompany);
     lazyRender("#sec-year", renderYearReview);
+    // 打开带筛选条件的分享链接时，直接落到片单结果区
+    try {
+      const params = new URLSearchParams(location.search);
+      const hasFilter = ["year", "rating", "genre", "country", "q", "sort", "group"].some((k) => params.get(k));
+      if (hasFilter && !location.hash) {
+        requestAnimationFrame(() => {
+          const sec = $("#sec-collection");
+          if (sec) window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - 68, behavior: "instant" });
+        });
+      }
+    } catch (e) {}
     if (/^#film-/.test(location.hash)) syncFromHash();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

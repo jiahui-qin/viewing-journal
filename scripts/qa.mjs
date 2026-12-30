@@ -41,7 +41,7 @@ await page.waitForTimeout(500);
 ok("chip pick updates value", (await page.locator("#f-rating").getAttribute("data-value")) === "5");
 ok("URL syncs rating filter", (await page.evaluate(() => location.search)).includes("rating=5"));
 const cnt = await page.locator("#collCount").textContent();
-ok("count reflects filter", cnt.includes("407"), cnt);
+ok("count reflects filter", cnt.includes("408"), cnt);
 ok("active summary shows pill", (await page.locator("#collActive").textContent()).includes("5 星"));
 
 // 3. 搜索建议键盘
@@ -68,6 +68,40 @@ ok("deep-link count correct", cnt2.includes("38"), cnt2);
 await page.locator("#f-reset").click();
 await page.waitForTimeout(500);
 ok("reset restores defaults", (await page.locator("#f-genre").getAttribute("data-value")) === "" && (await page.locator("#f-search").inputValue()) === "");
+
+// 5b. 未评分筛选与可移除筛选 pill
+await page.locator("#f-rating .chip-trigger").click();
+await page.locator('#f-rating .chip-opt[data-value="none"]').click();
+await page.waitForTimeout(500);
+ok("unrated filter works", (await page.locator("#f-rating").getAttribute("data-value")) === "none");
+const unratedCount = await page.locator("#collCount").textContent();
+ok("unrated count shown", unratedCount.includes("49"), unratedCount);
+ok("unrated active pill visible", (await page.locator("#collActive").textContent()).includes("未评分"));
+await page.locator('#collActive .pill[data-clear="rating"]').click();
+await page.waitForTimeout(400);
+ok("removing pill clears that filter", (await page.locator("#f-rating").getAttribute("data-value")) === "");
+
+// 5c. 类型条点击钻取到片单
+await page.evaluate(() => { document.documentElement.style.scrollBehavior = "auto"; const el = document.querySelector("#sec-spectrum"); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80); });
+await page.waitForTimeout(700);
+await page.locator("#genreBars .bar-link").first().click();
+await page.waitForTimeout(1500);
+ok("genre bar drills into collection", (await page.locator("#f-genre").getAttribute("data-value")) !== "");
+const scrollAfterDrill = await page.evaluate(() => window.scrollY);
+const collTop = await page.evaluate(() => document.querySelector("#sec-collection").getBoundingClientRect().top + window.scrollY);
+ok("genre drill scrolls near collection", Math.abs(scrollAfterDrill - (collTop - 68)) < 120, String(scrollAfterDrill));
+ok("bottom back-to-top is visible", await page.locator("#toTop").isVisible());
+await page.locator("#toTop").click();
+await page.waitForTimeout(700);
+ok("back-to-top returns near top", (await page.evaluate(() => window.scrollY)) < 80);
+
+// 5d. 灯箱遮罩点击关闭
+await page.locator("#sec-collection .poster-card").first().click();
+await page.waitForTimeout(350);
+ok("lightbox opens before backdrop test", await page.locator("#lightbox").isVisible());
+await page.mouse.click(6, 6);
+await page.waitForTimeout(500);
+ok("backdrop click closes lightbox", !(await page.locator("#lightbox").isVisible()));
 
 // 6. 主题切换与持久化
 await page.locator("#themeToggle").click();
