@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { config, validateConfig, baseUrl } from "./config.js";
 import { getListHtml, getDetailHtml, AuthWallError } from "./http.js";
 import { parseListPage } from "./listParser.js";
-import { parseDetailPage } from "./detailParser.js";
+import { parseDetailPage, isValidDetail } from "./detailParser.js";
 import {
   ensureDirs,
   loadMovies,
@@ -21,6 +21,7 @@ program
   .description("豆瓣\"我看过的电影\"爬虫（支持增量更新）")
   .option("--full", "全量重爬所有列表页")
   .option("--refresh-detail", "重爬所有电影的详情页")
+  .option("--repair-detail", "只重抓详情缺失或损坏的电影（如误存的 302 Found）")
   .option("--no-poster", "跳过海报下载")
   .helpOption("-h, --help", "查看帮助");
 program.parse(process.argv);
@@ -31,6 +32,9 @@ async function fetchDetail(movie, state) {
   try {
     const html = await getDetailHtml(movie.subject_id);
     const detail = parseDetailPage(html);
+    if (!isValidDetail(detail)) {
+      throw new Error("详情页内容无效（可能是验证页或重定向占位页）");
+    }
     movie.detail = detail;
     setSubjectState(state, movie.subject_id, { has_detail: true });
     return true;
@@ -63,6 +67,21 @@ async function main() {
   console.log(`豆瓣看过爬虫 | 用户 ${config.userId} | 模式: ${fullMode ? "全量" : "增量"}${refreshDetail ? " + 刷新详情" : ""}${withPoster ? "" : " | 无海报"}`);
   console.log(`已有数据: ${data.movies.length} 部`);
 
+  // --- repair-detail 模式：只重抓损坏/缺失的详情，不爬列表、不重下海报 ---
+  if (opts.repairDetail) {
+    const broken = data.movies.filter((m) => !isValidDetail(m.detail));
+    console.log(`待修复详情: ${broken.length} 部`);
+    let ok = 0, fail = 0;
+    for (const movie of broken) {
+      const success = await fetchDetail(movie, state);
+      if (success) ok++; else fail++;
+      if ((ok + fail) % 10 === 0) { saveMovies(data); saveState(state); }
+    }
+    finalize(data, state, "repair-detail");
+    console.log(`详情修复完成: 成功 ${ok} 失败 ${fail} / 共 ${broken.length}`);
+    return;
+  }
+
   // --- refresh-detail 模式：只重爬详情，不爬列表 ---
   if (refreshDetail && !fullMode) {
     let ok = 0, fail = 0;
@@ -93,13 +112,14 @@ async function main() {
     for (const item of items) {
       const old = existing.get(item.subject_id);
       if (old) {
-        // 已有：更新基础字段（评分/短评可能变化），记录命中
+        // 已有：更新基础字段（评分/短评可能变化），先比较旧日期再覆盖
+        const dateSame = old.my_date === item.my_date;
         Object.assign(old, {
           title: item.title, alt_title: item.alt_title, url: item.url,
           poster_url: item.poster_url, my_rating: item.my_rating,
           my_date: item.my_date, my_comment: item.my_comment, my_comment_useful: item.my_comment_useful,
         });
-        if (old.my_date === item.my_date) pageHitCount++;
+        if (dateSame) pageHitCount++;
         setSubjectState(state, item.subject_id, { my_date: item.my_date });
       } else {
         // 新电影：加入数据 + 立即补详情/海报

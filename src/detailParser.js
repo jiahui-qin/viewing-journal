@@ -30,6 +30,22 @@ function parseInfoBlock($) {
   return result;
 }
 
+// 校验详情是否可信：拦截 "302 Found"/验证码页等误解析结果
+// 至少要有年份、豆瓣评分、导演、类型中的一项，且标题不能是 HTTP 状态文本
+export function isValidDetail(detail) {
+  if (!detail || typeof detail !== "object") return false;
+  const title = String(detail.title || "").trim();
+  if (!title) return false;
+  if (/^\s*3\d\d\s+(Found|Moved|Temporary|Permanent)/i.test(title)) return false;
+  if (/^(访问验证|豆瓣|404|页面不存在|登录)/.test(title)) return false;
+  const hasSignal =
+    !!detail.year ||
+    detail.douban_rating != null ||
+    (Array.isArray(detail.directors) && detail.directors.length > 0) ||
+    (Array.isArray(detail.genres) && detail.genres.length > 0);
+  return hasSignal;
+}
+
 // 解析详情页 HTML，返回结构化字段
 export function parseDetailPage(html) {
   const $ = cheerio.load(html);

@@ -1,6 +1,7 @@
 /* ============================================================
    观影手记 · app.js
    原生 JS，无框架。读 window.__MOVIE_DATA__ 驱动整页。
+   信息架构：新近手记前置 / 片单时间线默认 / URL 可分享
    ============================================================ */
 (function () {
   "use strict";
@@ -8,6 +9,8 @@
   const STATS = DATA.stats || {};
   const NOTE = DATA.note || {};
   const MOVIES = DATA.movies || [];
+  const MOVIE_BY_ID = new Map(MOVIES.map((m) => [m.id, m]));
+  const DOC_EL = document.documentElement;
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -18,10 +21,13 @@
     if (children != null) n.textContent = children;
     return n;
   };
-  const fmtDate = (s) => (s ? s.replace(/-/g, "／") : "");
   const stars = (n) => "★".repeat(n || 0) + "☆".repeat(5 - (n || 0));
-
-  // ---------- 工具：防抖 ----------
+  const fmtDate = (s) => (s ? s.replace(/-/g, ".") : "");
+  const isDark = () => DOC_EL.classList.contains("dark");
+  const fmtNum = (n) => Number(n).toLocaleString("zh-CN");
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
   function debounce(fn, ms) {
     let t;
     return function (...a) {
@@ -29,30 +35,69 @@
       t = setTimeout(() => fn.apply(this, a), ms);
     };
   }
+  // 搜索索引预计算（标题、别名、导演、演员、国家、类型、短评都可搜）
+  MOVIES.forEach((m) => {
+    m._hay = [m.title, m.alt, (m.directors || []).join(" "), (m.actors || []).join(" "), (m.countries || []).join(" "), (m.genres || []).join(" "), m.myComment]
+      .filter(Boolean).join(" ").toLowerCase();
+  });
 
-  // ---------- 刊头统计行 ----------
+  // ---------- 图表 tooltip ----------
+  const tip = $("#chartTip");
+  function showTip(html, x, y) {
+    if (!tip) return;
+    tip.innerHTML = html;
+    tip.classList.add("show");
+    const r = tip.getBoundingClientRect();
+    let px = x + 14, py = y + 14;
+    if (px + r.width > window.innerWidth - 8) px = Math.max(8, x - r.width - 14);
+    if (py + r.height > window.innerHeight - 8) py = Math.max(8, y - r.height - 14);
+    tip.style.left = px + "px";
+    tip.style.top = py + "px";
+  }
+  function hideTip() { if (tip) tip.classList.remove("show"); }
+
+  // ---------- 海报图 + 失败兜底 ----------
+  function posterHTML(p, title) {
+    if (!p || p.kind === "none" || !p.src) return `<span class="poster-placeholder">${escapeHtml(title)}</span>`;
+    return `<img class="poster-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(title)} 海报" loading="lazy" decoding="async" />`;
+  }
+  function wirePosterFallbacks(scope) {
+    $$("img.poster-img", scope).forEach((img) => {
+      if (img.dataset.wired) return;
+      img.dataset.wired = "1";
+      img.addEventListener("error", () => {
+        const ph = document.createElement("span");
+        ph.className = "poster-placeholder";
+        ph.textContent = img.alt.replace(/ 海报$/, "");
+        img.replaceWith(ph);
+      }, { once: true });
+    });
+  }
+
+  // ---------- 刊头统计行与导语 ----------
   function renderMasthead() {
     const meta = $("#mastheadMeta");
-    if (!meta) return;
     const dr = STATS.dateRange || {};
     const items = [
       ["Vol.", dr.start ? dr.start.slice(0, 4) : "—"],
-      ["期数", `${STATS.total || 0} 部`],
+      ["期数", (STATS.total || 0) + " 部"],
+      ["数据截至", STATS.dataThrough || "—"],
       ["编纂", NOTE.span || "—"],
     ];
-    meta.innerHTML = items.map(([k, v]) => `<span>${k} · <b>${escapeHtml(v)}</b></span>`).join("");
+    if (meta) meta.innerHTML = items.map(([k, v]) => `<span>${k} · <b>${escapeHtml(v)}</b></span>`).join("");
+    const deck = $("#mastheadDeck");
+    if (deck && dr.start && dr.end) {
+      deck.textContent = `${STATS.total} 部电影，${STATS.withComment || 0} 条短评，一部从 ${dr.start.slice(0, 7)} 写到 ${dr.end.slice(0, 7)} 的私人观影史。`;
+    }
   }
 
-  // ---------- 卷首语 ----------
   function renderEditorNote() {
-    $("#editorNoteBody").textContent = NOTE.body || "";
-    $("#noteSpan").textContent = NOTE.span || "—";
-    $("#notePeak").textContent = NOTE.peak || "—";
-    $("#noteGenre").textContent = NOTE.genre || "—";
-    $("#noteCountry").textContent = NOTE.country || "—";
+    const body = $("#editorNoteBody");
+    if (body && NOTE.body) body.textContent = NOTE.body;
+    const map = { noteSpan: NOTE.span, notePeak: NOTE.peak, noteGenre: NOTE.genre, noteCountry: NOTE.country };
+    for (const id in map) { const n = $("#" + id); if (n && map[id]) n.textContent = map[id]; }
   }
 
-  // ---------- 数据仪表 ----------
   function renderNumbers() {
     const grid = $("#numbersGrid");
     if (!grid) return;
@@ -63,155 +108,170 @@
       [(STATS.countryCounts || []).length, "国", "到访国度"],
       [STATS.fiveStar, "部", "五星正典"],
     ];
-    grid.innerHTML = cells
-      .map(
-        ([n, u, l]) =>
-          `<div class="cell"><div class="num">${n ?? 0}<span class="unit">${u}</span></div><div class="label">${l}</div></div>`
-      )
-      .join("");
+    grid.innerHTML = cells.map(([n, u, l]) => `<div class="cell"><div class="num">${n ?? 0}<span class="unit">${u}</span></div><div class="label">${l}</div></div>`).join("");
   }
 
-  // ---------- 图表 tooltip ----------
-  const tip = $("#chartTip");
-  function showTip(html, x, y) {
-    tip.innerHTML = html;
-    tip.classList.add("show");
-    const r = tip.getBoundingClientRect();
-    let px = x + 12, py = y + 12;
-    if (px + r.width > window.innerWidth - 8) px = x - r.width - 12;
-    if (py + r.height > window.innerHeight - 8) py = y - r.height - 12;
-    tip.style.left = px + "px";
-    tip.style.top = py + "px";
+  // ---------- 新近手记 ----------
+  function renderRecentNotes() {
+    const box = $("#recentNotes");
+    if (!box) return;
+    const notes = (STATS.recentNoteIds || []).map((id) => MOVIE_BY_ID.get(id)).filter(Boolean);
+    box.innerHTML = notes.map((m) => `
+      <button class="note-card" type="button" data-id="${escapeHtml(m.id)}" aria-label="查看《${escapeHtml(m.title)}》详情">
+        <span class="note-poster">${posterHTML(m.poster, m.title)}</span>
+        <span class="note-body">
+          <span class="note-top"><span class="note-title">${escapeHtml(m.title)}</span><span class="note-date">${escapeHtml(m.myDate)}</span></span>
+          <span class="note-meta">${m.myRating ? `<span class="note-stars" aria-label="${m.myRating} 星">${stars(m.myRating)}</span>` : `<span class="note-stars none">未评分</span>`}${m.year ? `<span class="note-year">${escapeHtml(m.year)}</span>` : ""}</span>
+          <span class="note-text">“${escapeHtml(m.myComment)}”</span>
+          <span class="note-more">展开这封私信 <span aria-hidden="true">→</span></span>
+        </span>
+      </button>`).join("");
+    wirePosterFallbacks(box);
   }
-  function hideTip() {
-    tip.classList.remove("show");
-  }
 
-  // ---------- 观影日历热力 ----------
-  function renderCalendar() {
-    const svg = $("#calendarChart");
-    if (!svg) return;
-    const dayCounts = STATS.dayCounts || [];
-    const countMap = new Map(dayCounts.map((d) => [d.date, d.count]));
-    const months = STATS.monthDist || [];
-    if (!months.length) return;
-
-    // 布局：按"年"分行堆叠——每年一行（54 个周列 × 7 个工作日行），
-    // 年与年上下排列。这样 9+ 年的数据无需横向滚动，格子也能保持可读尺寸。
-    const cell = 15, gap = 4, step = cell + gap;     // 每周列 19px
-    const colsPerYear = 54;                            // 一年最多 53 周，留 1 列余量
-    const padL = 48, padR = 14, padT = 10, padB = 14;
-    const yearLabelH = 24, yearGap = 18;
-    const yearH = yearLabelH + 7 * step;               // 单年行高 = 24 + 133 = 157
-
-    // 追踪区间：用本地时间分量构造，避免与下方 new Date(yr,mo,dd)（也是本地）
-    // 产生 UTC/Local 时差导致首尾各漏一天。
-    const startParts = months[0].month.split("-").map(Number);   // [2012, 7]
-    const endParts = months[months.length - 1].month.split("-").map(Number);
-    const trackStart = new Date(startParts[0], startParts[1] - 1, 1);
-    const trackEnd = new Date(endParts[0], endParts[1], 0);       // 该月最后一天
-    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const inRange = (d) => d >= trackStart && d <= trackEnd;
-
-    // 年份列表
-    const years = [];
-    for (let y = trackStart.getFullYear(); y <= trackEnd.getFullYear(); y++) years.push(y);
-
-    const W = padL + colsPerYear * step + padR;        // 48 + 1026 + 14 = 1088
-    const H = padT + years.length * yearH + (years.length - 1) * yearGap + padB;
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = "";
-
-    // 颜色阶：固定阈值（峰值仅 6 部/天，1/2/3/4/5+ 分级最自然）
-    // 空日灰比纸面深一档，与"看过"暖色拉开对比；范围外透明，留出部分年的空白
-    // 色盲友好：各级用明度递进 + 色相拉开（暖金→橙→赭→暗红），红绿色盲也能凭明度分辨少/多
-    // EMPTY 走 CSS 变量：亮色暖灰 #ece5d8"存在但安静"，暗色 #2a2832 不再成刺眼黄斑
-    const EMPTY = "var(--cal-empty)";
-    const OOR = "transparent";
-    // 色阶随主题切换：暗色底上原暖色后两档几乎不可见，换一套明度上提的色阶
-    const colors = document.body.classList.contains("dark")
-      ? ["#f0d068", "#e8a040", "#d06828", "#b04020", "#8e2818"]
-      : ["#e6c14a", "#d8842a", "#b8521a", "#8a2e15", "#5e1810"]; // 1 / 2 / 3 / 4 / 5+ 部（明度逐级明显下沉）
-    function colorFor(c) {
-      if (c < 0) return OOR;
-      if (c === 0) return EMPTY;
-      if (c >= 5) return colors[4];
-      return colors[Math.min(c, 4) - 1];
-    }
-
-    const dowLabels = ["一", "二", "三", "四", "五", "六", "日"];
-
-    years.forEach((yr, yi) => {
-      const rowTop = padT + yi * (yearH + yearGap);
-      const gridTop = rowTop + yearLabelH;
-
-      // 年号（左侧行首）
-      svg.appendChild(el("text", {
-        x: 6, y: gridTop - 6, "font-size": 14, "font-weight": "600",
-        fill: "var(--ink)", "font-family": "var(--serif)",
-      }, String(yr)));
-
-      // 周几标签（每行左侧，便于长滚动时辨识）
-      dowLabels.forEach((lb, i) => {
-        if (i % 2 === 1 && yi !== 0) return; // 非首行隔行显示，减噪
-        svg.appendChild(el("text", {
-          x: padL - 7, y: gridTop + i * step + cell - 3,
-          "text-anchor": "end", "font-size": 9.5, fill: "var(--ink-faint)",
-        }, lb));
-      });
-
-      // 月份标签（仅标在范围内的月份首日所在列）
-      for (let mo = 0; mo < 12; mo++) {
-        const m1 = new Date(yr, mo, 1);
-        if (!inRange(m1)) continue;
-        const weekCol = weekColumn(m1, yr);
-        svg.appendChild(el("text", {
-          x: padL + weekCol * step, y: gridTop - 8,
-          "font-size": 9.5, fill: "var(--ink-soft)", "font-family": "var(--sans)",
-        }, mo + 1 + "月"));
-      }
-
-      // 格子：遍历该年所有日子
-      const yStart = new Date(yr, 0, 1);
-      const yEnd = new Date(yr, 11, 31);
-      for (let d = new Date(yStart); d <= yEnd; d.setDate(d.getDate() + 1)) {
-        if (!inRange(d)) continue;
-        const dateStr = fmt(d);
-        const dow = (d.getDay() + 6) % 7;
-        const weekCol = weekColumn(d, yr);
-        if (weekCol >= colsPerYear) continue;
-        const c = countMap.get(dateStr) || 0;
-        const r = el("rect", {
-          x: padL + weekCol * step, y: gridTop + dow * step,
-          width: cell, height: cell, rx: 2.5,
-          fill: colorFor(c), stroke: "var(--paper)", "stroke-width": 1.2,
-          tabindex: "0", role: "img",
+  // ---------- 目录导航 ----------
+  const TOC_LABELS = [
+    ["sec-note", "卷首"], ["sec-notes", "手记"], ["sec-numbers", "数说"], ["sec-collection", "片单"],
+    ["sec-calendar", "日历"], ["sec-scatter", "坐标"], ["sec-spectrum", "光谱"], ["sec-time", "时间"],
+    ["sec-company", "创作者"], ["sec-year", "年度"], ["sec-colophon", "版权"],
+  ];
+  function renderTOC() {
+    const toc = $("#toc");
+    if (!toc) return;
+    const sections = TOC_LABELS.map(([id, label]) => ({ id, label, node: document.getElementById(id) })).filter((s) => s.node);
+    toc.innerHTML = sections.map((s) => `<li><a href="#${s.id}" data-id="${s.id}">${s.label}</a></li>`).join("");
+    const links = $$(".toc a");
+    if ("IntersectionObserver" in window) {
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) links.forEach((l) => l.classList.toggle("active", l.dataset.id === e.target.id));
         });
-        r.style.cursor = "pointer";
-        const tip = c > 0 ? `${dateStr}　${c} 部` : `${dateStr}　未观影`;
-        r.addEventListener("mouseenter", (e) => showTip(tip, e.clientX, e.clientY));
-        r.addEventListener("mouseleave", hideTip);
-        r.addEventListener("focus", (e) => { const b = r.getBoundingClientRect(); showTip(tip, b.left, b.top); });
-        r.addEventListener("blur", hideTip);
-        svg.appendChild(r);
+      }, { rootMargin: "-42% 0px -53% 0px" });
+      sections.forEach((s) => obs.observe(s.node));
+    }
+    links.forEach((l) => l.addEventListener("click", () => {
+      const nav = $("#topNav"), t = $("#navToggle");
+      if (nav && nav.classList.contains("open")) {
+        nav.classList.remove("open");
+        if (t) { t.setAttribute("aria-expanded", "false"); t.textContent = "☰"; }
       }
+    }));
+  }
+
+  function initNavToggle() {
+    const btn = $("#navToggle"), nav = $("#topNav");
+    if (!btn || !nav) return;
+    btn.addEventListener("click", () => {
+      const open = nav.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(open));
+      btn.textContent = open ? "✕" : "☰";
     });
+  }
 
-    // 计算"某日在其所在年的第几周列"（以该年 1 月 1 日所在周的周一为第 0 列）
-    function weekColumn(d, yr) {
-      const jan1 = new Date(yr, 0, 1);
-      const firstDow = (jan1.getDay() + 6) % 7; // 1月1日是周几（周一=0）
-      const monday = new Date(jan1);
-      monday.setDate(monday.getDate() - firstDow);
-      return Math.floor((d - monday) / (7 * 86400000));
+  // ---------- 观影日历（按年小多图，默认最近 6 年） ----------
+  let calShowAll = false;
+  const CAL_RECENT = 6;
+  const CAL_COLORS = {
+    light: ["#e6c14a", "#d8842a", "#b8521a", "#8a2e15", "#5e1810"],
+    dark: ["#f0d068", "#e8a040", "#d06828", "#b04020", "#8e2818"],
+  };
+  function calColorFor(c, colors) {
+    if (c <= 0) return "var(--cal-empty)";
+    if (c >= 5) return colors[4];
+    return colors[Math.min(c, 5) - 1];
+  }
+  function buildCalYear(yr, dmap, colors) {
+    const cell = 10, gap = 2, step = cell + gap, cols = 54;
+    const padL = 22, padT = 20, padR = 6, padB = 4;
+    const W = padL + cols * step + padR, H = padT + 7 * step + padB;
+    const svg = el("svg", { class: "cal-svg", viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": "" });
+    const jan1 = new Date(yr, 0, 1);
+    const firstDow = (jan1.getDay() + 6) % 7;
+    const monday = new Date(yr, 0, 1 - firstDow);
+    const weekCol = (d) => Math.floor(Math.round((d - monday) / 86400000) / 7);
+    const monthCounts = new Array(12).fill(0);
+    let total = 0;
+    for (const [date, c] of dmap) { const mo = parseInt(date.slice(5, 7), 10) - 1; monthCounts[mo] += c; total += c; }
+    let peakMo = 0;
+    for (let i = 1; i < 12; i++) if (monthCounts[i] > monthCounts[peakMo]) peakMo = i;
+    svg.setAttribute("aria-label", `${yr} 年观影日历：共 ${total} 部` + (total ? `，最盛为 ${peakMo + 1} 月（${monthCounts[peakMo]} 部）` : ""));
+    // 月份标签
+    for (let mo = 0; mo < 12; mo++) {
+      const col = weekCol(new Date(yr, mo, 1));
+      if (col >= cols) continue;
+      svg.appendChild(el("text", { x: padL + col * step, y: 13, "font-size": 9.5, fill: "var(--ink-faint)", "font-family": "var(--sans)" }, (mo + 1) + "月"));
     }
-
-    // 图例：空 + 5 级
+    // 周几标签（一 / 四 / 日）
+    [[0, "一"], [3, "四"], [6, "日"]].forEach(([i, lb]) => {
+      svg.appendChild(el("text", { x: padL - 5, y: padT + i * step + cell - 1, "text-anchor": "end", "font-size": 8.5, fill: "var(--ink-faint)" }, lb));
+    });
+    const fmt = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const end = new Date(yr, 11, 31);
+    for (let d = new Date(yr, 0, 1); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const col = weekCol(d);
+      if (col >= cols) continue;
+      const dow = (d.getDay() + 6) % 7;
+      const ds = fmt(d);
+      const c = dmap.get(ds) || 0;
+      const r = el("rect", {
+        class: "cell", x: padL + col * step, y: padT + dow * step, width: cell, height: cell, rx: 2.2,
+        fill: calColorFor(c, colors), stroke: "var(--paper)", "stroke-width": 1,
+      });
+      const tipText = `${ds}　${c > 0 ? c + " 部" : "未观影"}`;
+      r.addEventListener("mouseenter", (e) => showTip(tipText, e.clientX, e.clientY));
+      r.addEventListener("mousemove", (e) => showTip(tipText, e.clientX, e.clientY));
+      r.addEventListener("mouseleave", hideTip);
+      r.addEventListener("click", () => { const b = r.getBoundingClientRect(); showTip(tipText, b.left + b.width / 2, b.top + b.height / 2); setTimeout(hideTip, 2200); });
+      svg.appendChild(r);
+    }
+    return { svg, total, peakMo, peakCount: monthCounts[peakMo] };
+  }
+  function renderCalendar() {
+    const box = $("#calendarChart");
+    if (!box) return;
+    const dayCounts = STATS.dayCounts || [];
+    if (!dayCounts.length) return;
+    const dr = STATS.dateRange || {};
+    const y0 = parseInt((dr.start || "").slice(0, 4), 10) || parseInt(dayCounts[0].date.slice(0, 4), 10);
+    const y1 = parseInt((dr.end || "").slice(0, 4), 10) || parseInt(dayCounts[dayCounts.length - 1].date.slice(0, 4), 10);
+    const years = [];
+    for (let y = y0; y <= y1; y++) years.push(y);
+    const byYear = new Map();
+    for (const { date, count } of dayCounts) {
+      const y = date.slice(0, 4);
+      if (!byYear.has(y)) byYear.set(y, new Map());
+      byYear.get(y).set(date, count);
+    }
+    const colors = isDark() ? CAL_COLORS.dark : CAL_COLORS.light;
+    const shown = calShowAll ? years : years.slice(-CAL_RECENT);
+    box.innerHTML = "";
+    shown.slice().reverse().forEach((yr) => {
+      const dmap = byYear.get(String(yr)) || new Map();
+      const { svg, total, peakMo, peakCount } = buildCalYear(yr, dmap, colors);
+      const card = document.createElement("div");
+      card.className = "cal-year";
+      const head = document.createElement("div");
+      head.className = "cal-head";
+      head.innerHTML = `<span class="cal-yr">${yr}</span><span class="cal-sum">${total ? `共 ${total} 部 · 最盛 ${peakMo + 1} 月` : "无记录"}</span>`;
+      const scroller = document.createElement("div");
+      scroller.className = "cal-scroll";
+      scroller.appendChild(svg);
+      card.append(head, scroller);
+      box.appendChild(card);
+    });
     const legend = $("#calendarLegend");
-    if (legend) {
-      legend.innerHTML = [EMPTY, ...colors]
-        .map((c) => `<span class="sw" style="background:${c}"></span>`).join("");
+    if (legend) legend.innerHTML = colors.map((c) => `<span class="sw" style="background:${c}"></span>`).join("");
+    const toggle = $("#calToggle");
+    if (toggle) {
+      toggle.hidden = years.length <= CAL_RECENT;
+      toggle.textContent = calShowAll ? `收起至最近 ${CAL_RECENT} 年 ↑` : `展开全部 ${years.length} 个年份 ↓`;
+      toggle.setAttribute("aria-expanded", String(calShowAll));
     }
+  }
+  function initCalendarToggle() {
+    const toggle = $("#calToggle");
+    if (!toggle) return;
+    toggle.addEventListener("click", () => { calShowAll = !calShowAll; renderCalendar(); hideTip(); });
   }
 
   // ---------- 品味坐标散点 ----------
@@ -222,276 +282,288 @@
       x: m.doubanRating, y: m.myRating * 2, count: m.ratingCount || 1, m,
     }));
     if (!pts.length) return;
-
-    const W = 1000, H = 460, padL = 56, padR = 30, padT = 24, padB = 48;
+    const W = 1000, H = 440, padL = 58, padR = 30, padT = 24, padB = 54;
     const iw = W - padL - padR, ih = H - padT - padB;
     const xMin = 2, xMax = 10, yMin = 2, yMax = 10;
     const sx = (x) => padL + ((x - xMin) / (xMax - xMin)) * iw;
     const sy = (y) => padT + ih - ((y - yMin) / (yMax - yMin)) * ih;
-
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("aria-label", `品味坐标散点图：${pts.length} 部同时有私人评分与豆瓣评分的电影。对角线为口味一致线；金色圆点为独爱宝藏，菱形为大众力捧但我独无感。明细见下方片单。`);
     svg.innerHTML = "";
-
-    // 网格 + 轴
+    // 网格 + 轴：纵轴坐标仍是十分制（与对角一致线对齐），刻度标成 1★–5★
     for (let i = 0; i <= 4; i++) {
       const xv = xMin + (i * (xMax - xMin)) / 4;
       svg.appendChild(el("line", { x1: sx(xv), y1: padT, x2: sx(xv), y2: padT + ih, stroke: "var(--rule-fine)", "stroke-width": 1 }));
-      svg.appendChild(el("text", { x: sx(xv), y: H - padB + 16, "text-anchor": "middle", "font-size": 10, fill: "var(--ink-faint)" }, xv.toFixed(1)));
+      svg.appendChild(el("text", { x: sx(xv), y: H - padB + 17, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-faint)" }, xv.toFixed(1)));
       const yv = yMin + (i * (yMax - yMin)) / 4;
       svg.appendChild(el("line", { x1: padL, y1: sy(yv), x2: padL + iw, y2: sy(yv), stroke: "var(--rule-fine)", "stroke-width": 1 }));
-      svg.appendChild(el("text", { x: padL - 10, y: sy(yv) + 3, "text-anchor": "end", "font-size": 10, fill: "var(--ink-faint)" }, yv.toFixed(0)));
+      svg.appendChild(el("text", { x: padL - 10, y: sy(yv) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--ink-faint)" }, (yv / 2).toFixed(0) + "★"));
     }
-    // 轴标题
-    svg.appendChild(el("text", { x: padL + iw / 2, y: H - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic" }, "豆瓣评分 →"));
-    svg.appendChild(el("text", { x: 16, y: padT + ih / 2, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic", transform: `rotate(-90 16 ${padT + ih / 2})` }, "← 私人评分"));
+    svg.appendChild(el("text", { x: padL + iw / 2, y: H - 10, "text-anchor": "middle", "font-size": 11.5, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic" }, "豆瓣评分 →"));
+    const yTitle = el("text", { x: 17, y: padT + ih / 2, "text-anchor": "middle", "font-size": 11.5, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic", transform: `rotate(-90 17 ${padT + ih / 2})` }, "← 我的评分（★）");
+    svg.appendChild(yTitle);
+    // 口味一致线
+    svg.appendChild(el("line", { x1: sx(2), y1: sy(2), x2: sx(10), y2: sy(10), stroke: "var(--gold)", "stroke-width": 1.2, "stroke-dasharray": "5 5", opacity: 0.6 }));
 
-    // 对角参考线 y=x（一致线）
-    svg.appendChild(el("line", { x1: sx(2), y1: sy(2), x2: sx(10), y2: sy(10), stroke: "var(--gold)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.5 }));
-
-    // 气泡：第三维（评分人数）已用半径承载，再用色彩/形状点出极端口味
-    //   独爱宝藏（我高豆瓣低）→ 金色圆点；大众力捧，我独无感（我低豆瓣高）→ 暗红菱形 ◇；其余 → 暗红圆点
     const tIds = new Set((STATS.treasures || []).map((t) => t.id));
     const oIds = new Set((STATS.overhyped || []).map((t) => t.id));
     const maxCount = Math.max(...pts.map((p) => p.count));
+    pts.sort((a, b) => b.count - a.count); // 大圆先画，小圆在上，便于悬停
     pts.forEach((p) => {
-      const r = 3 + Math.sqrt(p.count / maxCount) * 16;
+      const r = 3 + Math.sqrt(p.count / maxCount) * 15;
       const cx = sx(p.x), cy = sy(p.y);
-      const isTreasure = tIds.has(p.m.id);
-      const isOver = oIds.has(p.m.id);
-      const fill = isTreasure ? "var(--gold)" : "var(--accent)";
-      const baseOpacity = isTreasure ? 0.4 : 0.28;
+      const isT = tIds.has(p.m.id), isO = oIds.has(p.m.id);
+      const fill = isT ? "var(--gold)" : "var(--accent)";
+      const baseOpacity = isT ? 0.42 : 0.26;
       let c, grow, shrink;
-      if (isOver) {
-        // 菱形：旋转 45° 的正方形，悬停以菱形中心缩放回弹（translate 把缩放原点移到中心，避免飞走）
-        c = el("rect", { x: cx - r, y: cy - r, width: r * 2, height: r * 2, transform: `rotate(45 ${cx} ${cy})`, fill, "fill-opacity": baseOpacity, stroke: fill, "stroke-width": 1, "stroke-opacity": 0.6, tabindex: "0", role: "img" });
+      if (isO) {
+        c = el("rect", { x: cx - r, y: cy - r, width: r * 2, height: r * 2, transform: `rotate(45 ${cx} ${cy})`, fill, "fill-opacity": baseOpacity, stroke: fill, "stroke-width": 1, "stroke-opacity": 0.65 });
         grow = () => c.setAttribute("transform", `translate(${cx} ${cy}) rotate(45) scale(1.3) translate(${-cx} ${-cy})`);
         shrink = () => c.setAttribute("transform", `rotate(45 ${cx} ${cy})`);
       } else {
-        c = el("circle", { cx, cy, r, fill, "fill-opacity": baseOpacity, stroke: fill, "stroke-width": 1, "stroke-opacity": 0.6, tabindex: "0", role: "img" });
+        c = el("circle", { cx, cy, r, fill, "fill-opacity": baseOpacity, stroke: fill, "stroke-width": 1, "stroke-opacity": 0.6 });
         grow = () => c.setAttribute("r", r * 1.3);
         shrink = () => c.setAttribute("r", r);
       }
-      const tipHtml = `<b>${escapeHtml(p.m.title)}</b> (${p.m.year || "—"})<br>我：${stars(p.m.myRating)} ${p.m.myRating * 2}<br>豆瓣评分：${p.doubanRating} · ${p.count} 人评`;
+      const tipHtml = `<b>${escapeHtml(p.m.title)}</b>（${p.m.year || "—"}）<br>我：${stars(p.m.myRating)} ${p.m.myRating} 星<br>豆瓣：${p.doubanRating} · ${fmtNum(p.count)} 人评`;
       c.style.cursor = "pointer";
-      c.addEventListener("mouseenter", (e) => { c.setAttribute("fill-opacity", 0.5); grow(); showTip(tipHtml, e.clientX, e.clientY); });
+      c.addEventListener("mouseenter", (e) => { c.setAttribute("fill-opacity", 0.55); grow(); showTip(tipHtml, e.clientX, e.clientY); });
+      c.addEventListener("mousemove", (e) => showTip(tipHtml, e.clientX, e.clientY));
       c.addEventListener("mouseleave", () => { c.setAttribute("fill-opacity", baseOpacity); shrink(); hideTip(); });
-      c.addEventListener("focus", () => { c.setAttribute("fill-opacity", 0.5); grow(); const b = c.getBoundingClientRect(); showTip(tipHtml, b.left, b.top); });
-      c.addEventListener("blur", () => { c.setAttribute("fill-opacity", baseOpacity); shrink(); hideTip(); });
-      c.addEventListener("click", () => openLightbox(p.m));
+      c.addEventListener("click", () => openLightbox(p.m, MOVIES));
       svg.appendChild(c);
     });
-
-    // 散点图例：说明三类点
     const legend = $("#scatterLegend");
     if (legend) legend.hidden = false;
   }
-
-  // ---------- 散点附注片单 ----------
   function renderFilmLists() {
-    const row = (f) => `<li data-id="${f.id}"><span class="ft"><b>${escapeHtml(f.title)}</b><span class="yr">${f.year || ""}</span></span><span class="fr"><span class="mine">${f.mine}★</span><span class="vs">/</span>${f.douban}</span></li>`;
-    const tl = $("#treasureList");
-    const ol = $("#overhypedList");
+    const row = (f) => `<li><button class="film-row" type="button" data-id="${escapeHtml(f.id)}" aria-label="查看《${escapeHtml(f.title)}》详情"><span class="ft"><b>${escapeHtml(f.title)}</b><span class="yr">${escapeHtml(f.year || "")}</span></span><span class="fr"><span class="mine">${f.mine}★</span><span class="vs">/</span>${f.douban}</span></button></li>`;
+    const tl = $("#treasureList"), ol = $("#overhypedList");
     if (tl) tl.innerHTML = (STATS.treasures || []).map(row).join("");
     if (ol) ol.innerHTML = (STATS.overhyped || []).map(row).join("");
-    $$(".film-list li").forEach((li) => {
-      li.addEventListener("click", () => {
-        const m = MOVIES.find((x) => x.id === li.dataset.id);
-        if (m) openLightbox(m);
-      });
-    });
   }
 
-  // ---------- 类型光谱 / 国家条形 ----------
-  function renderBars(container, data, maxN) {
+  // ---------- 类型光谱 / 地理版图 ----------
+  function renderBars(container, data, opts) {
     const c = $(container);
     if (!c) return;
-    const max = maxN || Math.max(...data.map((d) => d.count));
-    c.innerHTML = data
-      .map((d) => {
-        const w = (d.count / max) * 100;
-        const avg = d.avgMy != null ? ` <span class="faint" style="font-size:.72rem">均${d.avgMy}★</span>` : "";
-        return `<div class="bar-row"><div class="name">${d.name}${avg}</div><div class="bar-track"><div class="bar-fill" style="width:0%" data-w="${w}%"></div></div><div class="count">${d.count}</div></div>`;
-      })
-      .join("");
-    // 触发动画
-    requestAnimationFrame(() => {
-      $$(".bar-fill", c).forEach((b) => (b.style.width = b.dataset.w));
-    });
+    if (!data.length) { c.innerHTML = '<p class="bar-tail">暂无数据</p>'; return; }
+    const max = Math.max(...data.map((d) => d.count), 1);
+    c.innerHTML = data.map((d) => {
+      const w = (d.count / max) * 100;
+      const avg = d.avgMy != null ? `<span class="bar-avg">均 ${d.avgMy}★</span>` : "";
+      return `<div class="bar-row"><div class="name" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}${avg}</div><div class="bar-track"><div class="bar-fill" data-w="${w.toFixed(1)}"></div></div><div class="count">${d.count}</div></div>`;
+    }).join("") + (opts && opts.tail ? `<p class="bar-tail">${escapeHtml(opts.tail)}</p>` : "");
+    requestAnimationFrame(() => { $$(".bar-fill", c).forEach((b) => { b.style.width = b.dataset.w + "%"; }); });
+  }
+  const SPECTRUM_TOP = 12;
+  function renderSpectrum() {
+    const genres = STATS.genreCounts || [], countries = STATS.countryCounts || [];
+    const gTop = genres.slice(0, SPECTRUM_TOP), gTail = genres.slice(SPECTRUM_TOP);
+    const cTop = countries.slice(0, SPECTRUM_TOP), cTail = countries.slice(SPECTRUM_TOP);
+    const gSum = gTail.reduce((s, d) => s + d.count, 0);
+    const cSum = cTail.reduce((s, d) => s + d.count, 0);
+    renderBars("#genreBars", gTop, { tail: gTail.length ? `其余 ${gTail.length} 种类型合计 ${gSum} 部` : "" });
+    renderBars("#countryBars", cTop.map((d) => ({ name: d.name, count: d.count, avgMy: null })), { tail: cTail.length ? `其余 ${cTail.length} 个国家和地区合计 ${cSum} 部` : "" });
+    const gn = $("#genreNote"), cn = $("#countryNote");
+    if (gn) gn.textContent = `展示前 ${gTop.length} / 共 ${genres.length} 种`;
+    if (cn) cn.textContent = `展示前 ${cTop.length} / 共 ${countries.length} 个`;
+    const desc = $("#spectrumDesc");
+    if (desc && STATS.desc) desc.textContent = `${STATS.desc.genre}${STATS.desc.atlas}`;
   }
 
-  // ---------- 年代河流（面积图） ----------
+  // ---------- 年代河流 ----------
   function renderDecades() {
     const svg = $("#decadeChart");
     if (!svg) return;
     const data = STATS.decadeDist || [];
     if (!data.length) return;
-    const W = 1000, H = 360, padL = 50, padR = 30, padT = 24, padB = 40;
+    const W = 1000, H = 330, padL = 50, padR = 30, padT = 30, padB = 42;
     const iw = W - padL - padR, ih = H - padT - padB;
-    const maxC = Math.max(...data.map((d) => d.count));
-    const xAt = (i) => padL + (i / (data.length - 1)) * iw;
+    const maxC = Math.max(...data.map((d) => d.count), 1);
+    const xAt = (i) => padL + (data.length <= 1 ? iw / 2 : (i / (data.length - 1)) * iw);
     const yAt = (v) => padT + ih - (v / maxC) * ih;
-
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("aria-label", "上映年代分布：" + data.map((d) => `${d.decade}s ${d.count} 部`).join("，"));
     svg.innerHTML = "";
-
-    // 网格
     for (let i = 0; i <= 4; i++) {
       const v = (maxC * i) / 4;
       const y = yAt(v);
-      svg.appendChild(el("line", { x1: padL, y1: y, x2: padL + iw, y2: y, stroke: "var(--rule-fine)" }));
-      svg.appendChild(el("text", { x: padL - 8, y: y + 3, "text-anchor": "end", "font-size": 10, fill: "var(--ink-faint)" }, Math.round(v)));
+      svg.appendChild(el("line", { x1: padL, y1: y, x2: padL + iw, y2: y, stroke: "var(--rule-fine)", "stroke-width": 1 }));
+      svg.appendChild(el("text", { x: padL - 9, y: y + 3, "text-anchor": "end", "font-size": 10.5, fill: "var(--ink-faint)" }, Math.round(v)));
     }
-    // 面积路径
     const pts = data.map((d, i) => [xAt(i), yAt(d.count)]);
     const lineD = pts.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
     const areaD = lineD + ` L ${xAt(data.length - 1)} ${padT + ih} L ${xAt(0)} ${padT + ih} Z`;
     svg.appendChild(el("path", { d: areaD, fill: "var(--accent)", "fill-opacity": 0.12 }));
     svg.appendChild(el("path", { d: lineD, fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
-    // 点 + 标签
     pts.forEach((p, i) => {
       const d = data[i];
-      const c = el("circle", { cx: p[0], cy: p[1], r: 4, fill: "var(--accent)" });
-      c.addEventListener("mouseenter", (e) => showTip(`<b>${d.decade}s</b><br>${d.count} 部`, e.clientX, e.clientY));
-      c.addEventListener("mouseleave", hideTip);
-      svg.appendChild(c);
-      svg.appendChild(el("text", { x: p[0], y: padT + ih + 20, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-family": "var(--serif)" }, d.decade + "s"));
+      svg.appendChild(el("text", { x: p[0], y: Math.max(11, p[1] - 10), "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-weight": 600 }, d.count));
+      svg.appendChild(el("text", { x: p[0], y: padT + ih + 21, "text-anchor": "middle", "font-size": 11.5, fill: "var(--ink-soft)", "font-family": "var(--serif)" }, d.decade + "s"));
+      svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: 4, fill: "var(--accent)", stroke: "var(--paper)", "stroke-width": 1.5 }));
+      const hit = el("circle", { cx: p[0], cy: p[1], r: 16, fill: "transparent" });
+      hit.style.cursor = "pointer";
+      hit.addEventListener("mouseenter", (e) => showTip(`<b>${d.decade}s</b><br>${d.count} 部`, e.clientX, e.clientY));
+      hit.addEventListener("mousemove", (e) => showTip(`<b>${d.decade}s</b><br>${d.count} 部`, e.clientX, e.clientY));
+      hit.addEventListener("mouseleave", hideTip);
+      svg.appendChild(hit);
     });
   }
 
-  // ---------- 评分趋势（折线图）----------
-  // 按月聚合私人评分均值，看口味随时间变化；低样本月半透明，标记年度均分
+  // ---------- 评分趋势：年观影量柱 + 年均私人评分线 ----------
   function renderTrend() {
     const svg = $("#trendChart");
     if (!svg) return;
-    const rated = MOVIES.filter((m) => m.myRating && m.myDate);
-    if (!rated.length) return;
-    // 按月分桶
-    const buckets = new Map(); // "YYYY-MM" -> [ratings]
-    rated.forEach((m) => {
-      const k = m.myDate.slice(0, 7);
-      if (!buckets.has(k)) buckets.set(k, []);
-      buckets.get(k).push(m.myRating);
-    });
-    const months = [...buckets.keys()].sort();
-    const pts = months.map((k) => {
-      const arr = buckets.get(k);
-      return { month: k, avg: arr.reduce((s, r) => s + r, 0) / arr.length, n: arr.length };
-    });
-
-    const W = 1000, H = 360, padL = 50, padR = 30, padT = 24, padB = 48;
+    const data = (STATS.yearTrend || []).filter((d) => d.count > 0);
+    if (!data.length) return;
+    const W = 1000, H = 330, padL = 46, padR = 46, padT = 28, padB = 42;
     const iw = W - padL - padR, ih = H - padT - padB;
-    const yMin = 1, yMax = 5;
-    const xAt = (i) => padL + (months.length <= 1 ? iw / 2 : (i / (months.length - 1)) * iw);
-    const yAt = (v) => padT + ih - ((v - yMin) / (yMax - yMin)) * ih;
-
+    const maxCount = Math.max(...data.map((d) => d.count), 1);
+    const yL = (v) => padT + ih - ((v - 1) / 4) * ih;      // 左轴：1★–5★
+    const yR = (v) => padT + ih - (v / maxCount) * ih;     // 右轴：观影量
+    const band = iw / data.length;
+    const cx = (i) => padL + band * (i + 0.5);
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    // 年均分只有一年里至少 5 部已评分时才画点：避免“只看了一部 1 星”把整条趋势拉出假谷底
+    const MIN_RATED = 5;
+    const drawable = (d) => d.rated >= MIN_RATED && d.avgMy != null;
+    svg.setAttribute("aria-label", "每年观影量与年均私人评分：" + data.map((d) => `${d.year} 年 ${d.count} 部${drawable(d) ? "，均分 " + d.avgMy : ""}`).join("；"));
     svg.innerHTML = "";
-
-    // 网格 + 轴
+    // 横向网格 + 左轴（星级）
     for (let i = 0; i <= 4; i++) {
-      const yv = yMin + (i * (yMax - yMin)) / 4;
-      svg.appendChild(el("line", { x1: padL, y1: yAt(yv), x2: padL + iw, y2: yAt(yv), stroke: "var(--rule-fine)" }));
-      svg.appendChild(el("text", { x: padL - 8, y: yAt(yv) + 3, "text-anchor": "end", "font-size": 10, fill: "var(--ink-faint)" }, yv.toFixed(0) + "★"));
+      const v = 1 + i; // 1..5
+      const y = yL(v);
+      svg.appendChild(el("line", { x1: padL, y1: y, x2: padL + iw, y2: y, stroke: "var(--rule-fine)", "stroke-width": 1 }));
+      if (i === 0 || i === 2 || i === 4) {
+        svg.appendChild(el("text", { x: padL - 9, y: y + 3.5, "text-anchor": "end", "font-size": 10.5, fill: "var(--ink-faint)" }, v + "★"));
+      }
     }
-    // X 轴：年份标签（每年首月处）
-    let lastYear = "";
-    pts.forEach((p, i) => {
-      const yr = p.month.slice(0, 4);
-      if (yr === lastYear) return;
-      lastYear = yr;
-      svg.appendChild(el("text", { x: xAt(i), y: H - padB + 16, "text-anchor": "middle", "font-size": 10, fill: "var(--ink-soft)", "font-family": "var(--serif)" }, yr));
+    // 右轴：观影量刻度
+    [0, Math.round(maxCount / 2), maxCount].forEach((v) => {
+      svg.appendChild(el("text", { x: padL + iw + 8, y: yR(v) + 3.5, "font-size": 10.5, fill: "var(--ink-faint)" }, v));
     });
-    svg.appendChild(el("text", { x: padL + iw / 2, y: H - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic" }, "观影时间 →"));
-    svg.appendChild(el("text", { x: 16, y: padT + ih / 2, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-soft)", "font-family": "var(--serif)", "font-style": "italic", transform: `rotate(-90 16 ${padT + ih / 2})` }, "← 我的月均评分"));
-
-    // 折线 + 面积
-    const lineD = pts.map((p, i) => (i ? "L" : "M") + xAt(i) + " " + yAt(p.avg)).join(" ");
-    const areaD = lineD + ` L ${xAt(pts.length - 1)} ${padT + ih} L ${xAt(0)} ${padT + ih} Z`;
-    svg.appendChild(el("path", { d: areaD, fill: "var(--accent)", "fill-opacity": 0.1 }));
-    svg.appendChild(el("path", { d: lineD, fill: "none", stroke: "var(--accent)", "stroke-width": 2 }));
-
-    // 数据点（低样本月半透明；hover/focus 显示详情）
-    pts.forEach((p, i) => {
-      const low = p.n < 3;
-      const c = el("circle", { cx: xAt(i), cy: yAt(p.avg), r: low ? 2.5 : 4, fill: "var(--accent)", "fill-opacity": low ? 0.4 : 1, tabindex: "0", role: "img" });
-      const tipHtml = `<b>${p.month}</b><br>月均 ${p.avg.toFixed(2)}★ · ${p.n} 部`;
-      c.style.cursor = "pointer";
-      c.addEventListener("mouseenter", (e) => showTip(tipHtml, e.clientX, e.clientY));
-      c.addEventListener("mouseleave", hideTip);
-      c.addEventListener("focus", () => { const b = c.getBoundingClientRect(); showTip(tipHtml, b.left, b.top); });
-      c.addEventListener("blur", hideTip);
-      svg.appendChild(c);
+    // 柱：年观影量
+    const barW = Math.min(26, band * 0.42);
+    data.forEach((d, i) => {
+      const y = yR(d.count);
+      svg.appendChild(el("rect", { x: cx(i) - barW / 2, y, width: barW, height: padT + ih - y, fill: "var(--accent)", "fill-opacity": 0.16, rx: 1 }));
+    });
+    // 折线：年均评分（跳过无评分年份）
+    let lineD = "", started = false;
+    data.forEach((d, i) => {
+      if (!drawable(d)) return;
+      lineD += (started ? " L " : "M ") + cx(i) + " " + yL(d.avgMy);
+      started = true;
+    });
+    if (lineD) svg.appendChild(el("path", { d: lineD, fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    data.forEach((d, i) => {
+      if (drawable(d)) {
+        svg.appendChild(el("circle", { cx: cx(i), cy: yL(d.avgMy), r: 3.8, fill: "var(--accent)", stroke: "var(--paper)", "stroke-width": 1.4 }));
+      } else if (d.avgMy != null) {
+        svg.appendChild(el("circle", { cx: cx(i), cy: yL(d.avgMy), r: 2.6, fill: "var(--paper)", stroke: "var(--ink-faint)", "stroke-width": 1.2 }));
+      }
+      if (i % (data.length > 12 ? 2 : 1) === 0) {
+        svg.appendChild(el("text", { x: cx(i), y: padT + ih + 21, "text-anchor": "middle", "font-size": 10.5, fill: "var(--ink-soft)", "font-family": "var(--serif)" }, String(d.year)));
+      }
+      // 整列命中区：悬停/点按显示该年详情
+      const hit = el("rect", { x: padL + band * i, y: padT, width: band, height: ih, fill: "transparent" });
+      hit.style.cursor = "pointer";
+      const avgTxt = d.avgMy == null ? "—" : drawable(d) ? `<b>${d.avgMy.toFixed(2)}★</b>` : `<b>${d.avgMy.toFixed(2)}★</b>（仅 ${d.rated} 部，样本不足未连入折线）`;
+      const tipHtml = `<b>${d.year}</b><br>观影 ${d.count} 部 · 已评 ${d.rated} 部<br>年均私人评分 ${avgTxt}`;
+      hit.addEventListener("mouseenter", (e) => showTip(tipHtml, e.clientX, e.clientY));
+      hit.addEventListener("mousemove", (e) => showTip(tipHtml, e.clientX, e.clientY));
+      hit.addEventListener("mouseleave", hideTip);
+      hit.addEventListener("click", () => { showTip(tipHtml, window.innerWidth / 2, 120); setTimeout(hideTip, 2400); });
+      svg.appendChild(hit);
     });
   }
 
   // ---------- 常驻创作者 ----------
   function renderCompany() {
-    const row = (r, i) => `<li><span class="num">${i + 1}</span><span class="nm">${escapeHtml(r.name)}</span><span class="meta">${r.count} 部${r.avgMy ? " · 均 " + r.avgMy + "★" : ""}</span></li>`;
-    const dr = $("#directorRank");
-    const ar = $("#actorRank");
+    const row = (r, i) => `<li><span class="num">${i + 1}</span><button class="creator-link" type="button" data-name="${escapeHtml(r.name)}" aria-label="在片单中查看 ${escapeHtml(r.name)} 的作品">${escapeHtml(r.name)}</button><span class="meta">${r.count} 部${r.avgMy ? " · 均 " + r.avgMy + "★" : ""}</span></li>`;
+    const dr = $("#directorRank"), ar = $("#actorRank");
     if (dr) dr.innerHTML = (STATS.topDirectors || []).map(row).join("");
     if (ar) ar.innerHTML = (STATS.topActors || []).map(row).join("");
   }
 
-  // ---------- 年度回顾 ----------
+  // ---------- 年度回顾（默认最新一年） ----------
   function renderYearReview() {
-    const tabs = $("#yearTabs");
-    const panels = $("#yearPanels");
+    const tabs = $("#yearTabs"), panels = $("#yearPanels");
     if (!tabs || !panels) return;
     const years = STATS.watchYears || [];
     if (!years.length) return;
-
-    // 每年统计
     const yearStats = years.map((y) => {
       const ysMovies = MOVIES.filter((m) => m.myDate && m.myDate.slice(0, 4) === y.year);
       const rated = ysMovies.filter((m) => m.myRating);
       const topRated = [...rated].sort((a, b) => (b.myRating - a.myRating) || (b.doubanRating || 0) - (a.doubanRating || 0)).slice(0, 6);
-      // 高产月
       const mm = {};
       ysMovies.forEach((m) => { const mo = m.myDate.slice(0, 7); mm[mo] = (mm[mo] || 0) + 1; });
-      const peak = Object.entries(mm).sort((a, b) => b[1] - a[1])[0];
-      const avgDouban = ysMovies.filter((m) => m.doubanRating != null);
-      const avgD = avgDouban.length ? +(avgDouban.reduce((s, m) => s + m.doubanRating, 0) / avgDouban.length).toFixed(1) : null;
+      const peak = Object.entries(mm).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+      const withDb = ysMovies.filter((m) => m.doubanRating != null);
+      const avgD = withDb.length ? +(withDb.reduce((s, m) => s + m.doubanRating, 0) / withDb.length).toFixed(1) : null;
       return { ...y, topRated, peak: peak ? { month: peak[0], count: peak[1] } : null, avgDouban: avgD };
     });
-
-    tabs.innerHTML = yearStats.map((y, i) => `<button class="year-tab${i === 0 ? " active" : ""}" data-year="${y.year}">${y.year}</button>`).join("");
+    const activeIdx = yearStats.length - 1; // 最新一年
+    tabs.innerHTML = yearStats.map((y, i) => `<button class="year-tab${i === activeIdx ? " active" : ""}" type="button" role="tab" id="yt-${y.year}" data-idx="${i}" aria-selected="${i === activeIdx}" aria-controls="yp-${y.year}" tabindex="${i === activeIdx ? "0" : "-1"}">${y.year}</button>`).join("");
     panels.innerHTML = yearStats.map((y, i) => {
-      const peakStr = y.peak ? `${y.peak.month}（${y.peak.count}部）` : "—";
-      const hl = y.topRated.map((m) => `<div style="cursor:pointer" data-id="${m.id}"><div style="aspect-ratio:2/3;background:var(--paper-tint);overflow:hidden;border:1px solid var(--rule-fine)">${posterImg(m, "")}</div><div style="font-family:var(--serif);font-size:.8rem;margin-top:.3rem;line-height:1.2">${escapeHtml(m.title)}</div><div style="font-size:.7rem;color:var(--accent)">${stars(m.myRating)}</div></div>`).join("");
-      return `<div class="year-panel${i === 0 ? " active" : ""}" data-year="${y.year}">
-        <div class="year-stat"><div class="num">${y.count}</div><div class="label">部</div></div>
+      const peakStr = y.peak ? `${parseInt(y.peak.month.slice(5, 7), 10)} 月（${y.peak.count} 部）` : "—";
+      const hl = y.topRated.map((m) => `<button class="hl-card" type="button" data-id="${escapeHtml(m.id)}" aria-label="查看《${escapeHtml(m.title)}》详情"><span class="hl-frame">${posterHTML(m.poster, m.title)}</span><span class="hl-title">${escapeHtml(m.title)}</span><span class="hl-stars" aria-label="${m.myRating} 星">${stars(m.myRating)}</span></button>`).join("");
+      return `<div class="year-panel${i === activeIdx ? " active" : ""}" role="tabpanel" id="yp-${y.year}" aria-labelledby="yt-${y.year}" data-year="${y.year}">
+        <div class="year-stat"><div class="num">${y.count}</div><div class="label">本年观影（部）</div></div>
         <div class="year-stat"><div class="num">${y.avgDouban ?? "—"}</div><div class="label">豆瓣均分</div></div>
         <div class="year-stat"><div class="num">${peakStr.split("（")[0]}</div><div class="label">高产月</div></div>
         <div class="year-stat best"><div class="num">${y.topRated[0] ? escapeHtml(y.topRated[0].title) : "—"}</div><div class="label">年度最佳</div></div>
-        <div class="year-highlights"><h5>该年高光</h5><div class="hl-grid">${hl}</div></div>
+        ${hl ? `<div class="year-highlights"><h4>该年高光 · 私人评分最高</h4><div class="hl-grid">${hl}</div></div>` : ""}
       </div>`;
     }).join("");
-
-    $$(".year-tab").forEach((t) => t.addEventListener("click", () => {
-      $$(".year-tab").forEach((x) => x.classList.remove("active"));
-      $$(".year-panel").forEach((x) => x.classList.remove("active"));
-      t.classList.add("active");
-      $(`.year-panel[data-year="${t.dataset.year}"]`).classList.add("active");
-    }));
-    $$(".year-highlights [data-id]").forEach((d) => d.addEventListener("click", () => {
-      const m = MOVIES.find((x) => x.id === d.dataset.id);
-      if (m) openLightbox(m);
-    }));
+    wirePosterFallbacks(panels);
+    const tabEls = $$(".year-tab", tabs);
+    function activate(idx, focusTab) {
+      tabEls.forEach((t, i) => {
+        const on = i === idx;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+      });
+      const targetId = tabEls[idx].getAttribute("aria-controls");
+      $$(".year-panel", panels).forEach((p) => p.classList.toggle("active", p.id === targetId));
+      if (focusTab) tabEls[idx].focus();
+    }
+    tabEls.forEach((t, i) => {
+      t.addEventListener("click", () => activate(i, false));
+      t.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const n = (i + (e.key === "ArrowRight" ? 1 : -1) + tabEls.length) % tabEls.length;
+          activate(n, true);
+          tabEls[n].scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      });
+    });
+    panels.addEventListener("click", (e) => {
+      const card = e.target.closest(".hl-card");
+      if (!card) return;
+      const m = MOVIE_BY_ID.get(card.dataset.id);
+      if (m) openLightbox(m, MOVIES);
+    });
+    // 初始把最新年份滚到可见（防止手机端藏在横向滚动区右侧）
+    requestAnimationFrame(() => {
+      const a = tabEls[activeIdx];
+      if (a && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, a.offsetLeft - tabs.clientWidth + a.offsetWidth + 8);
+    });
   }
 
-  // ---------- 海报 img 生成 ----------
-  function posterImg(m, cls) {
-    const p = m.poster || { kind: "none", src: "" };
-    const t = escapeHtml(m.title || "");
-    if (p.kind === "none") return `<div class="poster-placeholder ${cls}">${t}</div>`;
-    return `<img class="${cls}" src="${p.src}" alt="${t} 海报" loading="lazy" onerror="this.outerHTML='<div class=&quot;poster-placeholder&quot;>${t}</div>'" />`;
-  }
-
-  // ---------- 片单 + 筛选 ----------
+  // ============================================================
+  // 片单：筛选、排序、分组、分页展开与 URL 状态
+  // ============================================================
   let filtered = MOVIES.slice();
-  let gridGen = 0; // 渲染代次：每次 renderGrid 自增，过期 chunk 循环据此中止
-  // 分卷定义：评分 → 卷。未评分单列一卷。展示顺序从高星到低星再到未评。
+  let visibleCount = 24;
+  let gridGen = 0;
+  const expandedVolumes = new Set();
+  const PREVIEW_N = 12;
+  const PAGE_SIZE = 24;
+  const CHIP_IDS = ["#f-year", "#f-rating", "#f-genre", "#f-country", "#f-sort", "#f-group"];
   const VOLUMES = [
     { key: 5, stars: "★★★★★", title: "五星正典", en: "The Canon" },
     { key: 4, stars: "★★★★", title: "四星推荐", en: "Recommended" },
@@ -499,129 +571,206 @@
     { key: 2, stars: "★★☆", title: "两星及以下", en: "Marginal" },
     { key: 0, stars: "", title: "未评分", en: "Unrated" },
   ];
-  const PREVIEW_N = 12; // 每卷默认展示数
-  const expandedVolumes = new Set(); // 记录用户手动展开的卷 key
-  const CHIP_IDS = ["#f-year", "#f-rating", "#f-genre", "#f-country", "#f-sort"];
+  let suggestIdx = -1;
 
-  // 触发式标签 chip：把空容器 <div class="chip" id="..."> 注入成
-  //   <button class="chip-trigger">label ▾</button> + <ul class="chip-menu">opts</ul>
-  // 选中后写入 root.dataset.value 并 dispatch change，复用现有 change→applyFilters 监听。
-  // opts: ["v1","v2"] 或 [["value","label"],...]；首项为"全部"占位（value=""）。
-  function chipDropdown(root, opts, allLabel) {
+  function closeAllChips(except) {
+    $$(".chip.open").forEach((r) => {
+      if (r === except) return;
+      const m = $(".chip-menu", r), t = $(".chip-trigger", r);
+      if (m) m.hidden = true;
+      r.classList.remove("open");
+      if (t) t.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function chipDropdown(root, opts, cfg) {
     if (!root) return;
-    const norm = opts.map((o) => (Array.isArray(o) ? o : [o, o]));
+    const { allLabel = null, defaultValue = "", ariaName = "筛选" } = cfg || {};
+    const items = opts.map((o) => (Array.isArray(o) ? o : [o, o]));
+    const list = allLabel != null ? [["", allLabel], ...items] : items;
+    const def = defaultValue || (allLabel != null ? "" : items[0] ? items[0][0] : "");
     root.classList.add("chip");
-    root.dataset.value = "";
+    root._default = def;
     root.innerHTML =
-      `<button class="chip-trigger" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="chip-label">${allLabel}</span><span class="chip-caret">▾</span></button>` +
-      `<ul class="chip-menu" role="listbox" hidden><li><button class="chip-opt active" type="button" data-value="" role="option">${allLabel}</button></li>` +
-      norm.map(([v, l]) => `<li><button class="chip-opt" type="button" data-value="${v}" role="option">${l}</button></li>`).join("") + `</ul>`;
-    const trigger = $(".chip-trigger", root);
-    const menu = $(".chip-menu", root);
-    const label = $(".chip-label", root);
-
+      `<button class="chip-trigger" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="chip-label"></span><span class="chip-caret" aria-hidden="true">▾</span></button>` +
+      `<ul class="chip-menu" role="listbox" aria-label="${escapeHtml(ariaName)}" hidden>` +
+      list.map(([v, l, c]) => `<li role="presentation"><button class="chip-opt" type="button" role="option" aria-selected="false" data-value="${escapeHtml(v)}" data-label="${escapeHtml(l)}">${escapeHtml(l)}${c != null ? `<span class="opt-count">${c}</span>` : ""}</button></li>`).join("") +
+      `</ul>`;
+    const trigger = $(".chip-trigger", root), menu = $(".chip-menu", root), label = $(".chip-label", root);
+    const optsAll = () => $$(".chip-opt", root);
+    root._set = (value, emit) => {
+      let opt = optsAll().find((o) => o.dataset.value === value);
+      if (!opt) opt = optsAll().find((o) => o.dataset.value === def) || optsAll()[0];
+      const real = opt ? opt.dataset.value : "";
+      root.dataset.value = real;
+      label.textContent = opt ? opt.dataset.label : "";
+      root.classList.toggle("has-value", real !== def);
+      optsAll().forEach((o) => { const on = o === opt; o.classList.toggle("active", on); o.setAttribute("aria-selected", String(on)); });
+      trigger.setAttribute("aria-label", ariaName + "：" + (opt ? opt.dataset.label : ""));
+      if (emit) root.dispatchEvent(new Event("change"));
+    };
     const close = () => { menu.hidden = true; root.classList.remove("open"); trigger.setAttribute("aria-expanded", "false"); };
-    const open = () => {
-      // 单开互斥：先关掉其他 chip
-      $$(".chip.open").forEach((r) => { if (r !== root) { const m = $(".chip-menu", r); if (m) m.hidden = true; r.classList.remove("open"); const t = $(".chip-trigger", r); if (t) t.setAttribute("aria-expanded", "false"); } });
+    const open = (focusActive) => {
+      closeAllChips(root);
       menu.hidden = false; root.classList.add("open"); trigger.setAttribute("aria-expanded", "true");
+      if (focusActive) { (root.querySelector(".chip-opt.active") || optsAll()[0])?.focus(); }
     };
-    const toggle = () => (menu.hidden ? open() : close());
-    const pick = (opt) => {
-      const v = opt.dataset.value;
-      root.dataset.value = v;
-      label.textContent = v ? opt.textContent : allLabel;
-      root.classList.toggle("has-value", !!v);
-      $$(".chip-opt", root).forEach((o) => o.classList.toggle("active", o === opt));
-      close();
-      root.dispatchEvent(new Event("change"));
-    };
-
-    trigger.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
-    $$(".chip-opt", root).forEach((opt) => opt.addEventListener("click", (e) => { e.stopPropagation(); pick(opt); }));
-    // click-outside 关闭
+    const pick = (opt) => { root._set(opt.dataset.value, true); close(); trigger.focus(); };
+    trigger.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? open(false) : close(); });
+    menu.addEventListener("click", (e) => { const opt = e.target.closest(".chip-opt"); if (opt) { e.stopPropagation(); pick(opt); } });
     document.addEventListener("click", (e) => { if (!root.contains(e.target)) close(); });
-    // 键盘：trigger 上 Enter/Space/↓ 展开；菜单内 ↑↓ 导航、Enter 选、Esc 关
     trigger.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") { e.preventDefault(); open(); const f = $(".chip-opt", root); if (f) f.focus(); }
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") { e.preventDefault(); open(true); }
       else if (e.key === "Escape") close();
     });
     menu.addEventListener("keydown", (e) => {
-      const opts = $$(".chip-opt", root);
-      const i = opts.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") { e.preventDefault(); opts[(i + 1) % opts.length].focus(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
-      else if (e.key === "Enter") { e.preventDefault(); if (opts[i]) pick(opts[i]); }
-      else if (e.key === "Escape") { close(); trigger.focus(); }
+      const list2 = optsAll();
+      const i = list2.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); list2[(i + 1 + list2.length) % list2.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); list2[(i - 1 + list2.length) % list2.length].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); list2[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); list2[list2.length - 1].focus(); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (list2[i]) pick(list2[i]); }
+      else if (e.key === "Escape") { e.preventDefault(); close(); trigger.focus(); }
+      else if (e.key === "Tab") close();
     });
-    // 对外暴露重置接口
-    root._reset = () => { root.dataset.value = ""; label.textContent = allLabel; root.classList.remove("has-value"); $$(".chip-opt", root).forEach((o, i) => o.classList.toggle("active", i === 0)); };
+    root._set(def, false);
   }
 
   function initCollection() {
-    // 填充筛选项（chip 形态）
-    const years = [...new Set(MOVIES.map((m) => m.year).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-    const genres = (STATS.genreCounts || []).map((g) => g.name);
-    const countries = (STATS.countryCounts || []).map((c) => c.name);
-    chipDropdown($("#f-year"), years, "全部年代");
-    chipDropdown($("#f-genre"), genres, "全部类型");
-    chipDropdown($("#f-country"), countries, "全部国家");
-    chipDropdown($("#f-rating"), [5, 4, 3, 2, 1].map((r) => [String(r), r + " 星"]), "全部评分");
+    const yearMap = new Map();
+    MOVIES.forEach((m) => { if (m.year) yearMap.set(m.year, (yearMap.get(m.year) || 0) + 1); });
+    const years = [...yearMap.keys()].sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
+    const ratingCounts = {};
+    MOVIES.forEach((m) => { if (m.myRating) ratingCounts[m.myRating] = (ratingCounts[m.myRating] || 0) + 1; });
+    chipDropdown($("#f-year"), years.map((y) => [y, y + " 年", yearMap.get(y)]), { allLabel: "全部年份", ariaName: "上映年份" });
+    chipDropdown($("#f-rating"), [5, 4, 3, 2, 1].map((r) => [String(r), r + " 星", ratingCounts[r] || 0]), { allLabel: "全部评分", ariaName: "我的评分" });
+    chipDropdown($("#f-genre"), (STATS.genreCounts || []).map((g) => [g.name, g.name, g.count]), { allLabel: "全部类型", ariaName: "类型" });
+    chipDropdown($("#f-country"), (STATS.countryCounts || []).map((c) => [c.name, c.name, c.count]), { allLabel: "全部国家/地区", ariaName: "国家/地区" });
     chipDropdown($("#f-sort"), [
-      ["date-desc", "最新观看"], ["date-asc", "最早观看"], ["rating-desc", "私人评分高→低"],
-      ["rating-asc", "私人评分低→高"], ["douban-desc", "豆瓣评分高→低"], ["year-desc", "上映新→旧"],
-    ], "排序");
-    // sort 默认值 date-desc
-    const sortRoot = $("#f-sort");
-    if (sortRoot) { sortRoot.dataset.value = "date-desc"; const lbl = $(".chip-label", sortRoot); if (lbl) lbl.textContent = "最新观看"; const def = $('.chip-opt[data-value="date-desc"]', sortRoot); if (def) { $$(".chip-opt", sortRoot).forEach((o) => o.classList.toggle("active", o === def)); } }
+      ["date-desc", "最新观看"], ["date-asc", "最早观看"], ["rating-desc", "我的评分 高→低"], ["rating-asc", "我的评分 低→高"],
+      ["douban-desc", "豆瓣评分 高→低"], ["year-desc", "上映年份 新→旧"],
+    ], { defaultValue: "date-desc", ariaName: "排列" });
+    chipDropdown($("#f-group"), [["timeline", "时间线（不分组）"], ["rating", "按评分分卷"]], { defaultValue: "timeline", ariaName: "分组" });
 
-    CHIP_IDS.forEach((id) => $(id)?.addEventListener("change", applyFilters));
-    $("#f-search")?.addEventListener("input", debounce(applyFilters, 200));
+    CHIP_IDS.forEach((id) => $(id)?.addEventListener("change", () => { expandedVolumes.clear(); applyFilters(); }));
+
+    const input = $("#f-search"), box = $("#f-suggest");
+    if (input && box) {
+      input.setAttribute("aria-controls", "f-suggest");
+      input.setAttribute("aria-autocomplete", "list");
+      input.setAttribute("aria-expanded", "false");
+      input.addEventListener("input", debounce(() => applyFilters(), 180));
+      input.addEventListener("input", debounce(() => updateSuggest(), 110));
+      input.addEventListener("focus", () => updateSuggest());
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { hideSuggest(); return; }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          if (box.hidden) updateSuggest();
+          if (box.hidden) return;
+          e.preventDefault();
+          moveSuggest(e.key === "ArrowDown" ? 1 : -1);
+        } else if (e.key === "Enter") {
+          if (!box.hidden && suggestIdx >= 0) {
+            const li = $$("li[data-id]", box)[suggestIdx];
+            if (li) { e.preventDefault(); const m = MOVIE_BY_ID.get(li.dataset.id); hideSuggest(); if (m) openLightbox(m, MOVIES); }
+          } else { hideSuggest(); applyFilters(); }
+        }
+      });
+      document.addEventListener("click", (e) => { if (!box.contains(e.target) && e.target !== input) hideSuggest(); });
+    }
+    restoreFromURL();
     applyFilters();
   }
 
-  function applyFilters() {
+  function restoreFromURL() {
+    let params;
+    try { params = new URLSearchParams(location.search); } catch { params = new URLSearchParams(); }
+    const setIf = (id, key) => { const v = params.get(key); if (v != null) $(id)?._set?.(v, false); };
+    setIf("#f-year", "year"); setIf("#f-rating", "rating"); setIf("#f-genre", "genre"); setIf("#f-country", "country");
+    setIf("#f-sort", "sort"); setIf("#f-group", "group");
+    const q = params.get("q");
+    if (q && $("#f-search")) $("#f-search").value = q;
+  }
+
+  function syncURL() {
+    try {
+      const p = new URLSearchParams(location.search);
+      ["year", "rating", "genre", "country", "sort", "group", "q"].forEach((k) => p.delete(k));
+      const put = (k, val, def) => { if (val && val !== def) p.set(k, val); };
+      put("year", $("#f-year")?.dataset.value, "");
+      put("rating", $("#f-rating")?.dataset.value, "");
+      put("genre", $("#f-genre")?.dataset.value, "");
+      put("country", $("#f-country")?.dataset.value, "");
+      put("sort", $("#f-sort")?.dataset.value, "date-desc");
+      put("group", $("#f-group")?.dataset.value, "timeline");
+      put("q", ($("#f-search")?.value || "").trim(), "");
+      const qs = p.toString();
+      history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    } catch (e) { /* file:// 等环境忽略 */ }
+  }
+
+  function applyFilters(opts = {}) {
     const year = $("#f-year")?.dataset.value || "";
     const rating = $("#f-rating")?.dataset.value || "";
     const genre = $("#f-genre")?.dataset.value || "";
     const country = $("#f-country")?.dataset.value || "";
     const sort = $("#f-sort")?.dataset.value || "date-desc";
-    const q = ($("#f-search")?.value || "").trim().toLowerCase();
-
+    const rawQ = ($("#f-search")?.value || "").trim();
+    const q = rawQ.toLowerCase();
     let list = MOVIES.filter((m) => {
       if (year && m.year !== year) return false;
       if (rating && String(m.myRating) !== rating) return false;
-      if (genre && !m.genres.includes(genre)) return false;
-      if (country && !m.countries.includes(country)) return false;
-      if (q) {
-        const hay = (m.title + " " + m.alt + " " + (m.directors || []).join(" ")).toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (genre && !(m.genres || []).includes(genre)) return false;
+      if (country && !(m.countries || []).includes(country)) return false;
+      if (q && !m._hay.includes(q)) return false;
       return true;
     });
+    const dateDesc = (a, b) => (b.myDate || "").localeCompare(a.myDate || "") || String(a.id).localeCompare(String(b.id));
+    const dateAsc = (a, b) => (a.myDate || "").localeCompare(b.myDate || "") || String(a.id).localeCompare(String(b.id));
     const cmp = {
-      "date-desc": (a, b) => (b.myDate || "").localeCompare(a.myDate || ""),
-      "date-asc": (a, b) => (a.myDate || "").localeCompare(b.myDate || ""),
-      "rating-desc": (a, b) => (b.myRating || 0) - (a.myRating || 0) || (b.doubanRating || 0) - (a.doubanRating || 0),
-      "rating-asc": (a, b) => (a.myRating || 0) - (b.myRating || 0),
-      "douban-desc": (a, b) => (b.doubanRating || 0) - (a.doubanRating || 0),
-      "year-desc": (a, b) => (b.year || "").localeCompare(a.year || ""),
-    }[sort];
+      "date-desc": dateDesc,
+      "date-asc": dateAsc,
+      "rating-desc": (a, b) => (b.myRating || 0) - (a.myRating || 0) || (b.doubanRating ?? -1) - (a.doubanRating ?? -1) || dateDesc(a, b),
+      "rating-asc": (a, b) => (a.myRating ?? 6) - (b.myRating ?? 6) || dateDesc(a, b),
+      "douban-desc": (a, b) => (b.doubanRating ?? -1) - (a.doubanRating ?? -1) || dateDesc(a, b),
+      "year-desc": (a, b) => String(b.year || "").localeCompare(String(a.year || "")) || dateDesc(a, b),
+    }[sort] || dateDesc;
     list.sort(cmp);
     filtered = list;
+    if (!opts.keepVisible) visibleCount = PAGE_SIZE;
     renderGrid();
+    renderActiveSummary();
+    if (!opts.skipUrl) syncURL();
+  }
+
+  function renderActiveSummary() {
+    const box = $("#collActive");
+    if (!box) return;
+    const bits = [];
+    const y = $("#f-year")?.dataset.value, r = $("#f-rating")?.dataset.value, g = $("#f-genre")?.dataset.value, c = $("#f-country")?.dataset.value;
+    if (y) bits.push(escapeHtml(y) + " 年");
+    if (r) bits.push(escapeHtml(r) + " 星");
+    if (g) bits.push(escapeHtml(g));
+    if (c) bits.push(escapeHtml(c));
+    const rawQ = ($("#f-search")?.value || "").trim();
+    if (rawQ) bits.push("搜索「" + escapeHtml(rawQ) + "」");
+    if (($("#f-group")?.dataset.value || "timeline") === "rating") bits.push("按评分分卷");
+    box.innerHTML = bits.length ? "当前：" + bits.map((b) => `<span class="pill">${b}</span>`).join("") : "";
   }
 
   function makeCard(m) {
-    const card = document.createElement("div");
+    const card = document.createElement("button");
+    card.type = "button";
     card.className = "poster-card";
     card.dataset.id = m.id;
-    card.innerHTML = `<div class="poster-frame">${posterImg(m, "")}${m.myRating ? `<div class="poster-rating">${m.myRating}★</div>` : ""}</div><div class="poster-meta"><h3 class="poster-title">${escapeHtml(m.title)}</h3><div class="poster-sub">${m.year || "—"}　${(m.genres || []).slice(0, 2).join(" · ")}</div></div>`;
-    card.addEventListener("click", () => openLightbox(m));
+    card.setAttribute("aria-label", `查看《${m.title}》详情${m.myRating ? "，" + m.myRating + " 星" : ""}`);
+    const yearText = m.year || (m.hasDetail ? "—" : (m.myDate ? "看于 " + fmtDate(m.myDate).slice(5) : "资料暂缺"));
+    const genresText = (m.genres || []).length ? "　" + m.genres.slice(0, 2).join(" · ") : "";
+    card.innerHTML = `<span class="poster-frame">${posterHTML(m.poster, m.title)}${m.myRating ? `<span class="poster-rating">${m.myRating}★</span>` : ""}</span><span class="poster-title">${escapeHtml(m.title)}</span><span class="poster-sub">${escapeHtml(yearText)}${escapeHtml(genresText)}</span>`;
     return card;
   }
 
-  // 评分 → 卷 key：未评分=0，其余按星归并（1/2 星并入"两星及以下"）
   function volKeyOf(m) {
     const r = m.myRating;
     if (r == null) return 0;
@@ -631,348 +780,349 @@
     return 2;
   }
 
-  function renderGrid() {
-    const root = $("#posterGrid");
-    const count = $("#collCount");
-    if (count) count.innerHTML = `显示 <b>${filtered.length}</b> / ${MOVIES.length} 部`;
+  function renderGrid(opts = {}) {
+    const root = $("#posterGrid"), count = $("#collCount"), wrap = $("#loadMoreWrap");
+    if (count) count.innerHTML = `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部`;
     if (!root) return;
-    // 用 generation token 防止连续筛选时旧的分块循环与新一轮竞争
-    const gen = ++gridGen;
+    gridGen++;
     root.innerHTML = "";
+    if (wrap) wrap.hidden = true;
     if (!filtered.length) {
-      root.innerHTML = '<p class="empty-state">没有找到符合条件的电影。</p>';
+      root.innerHTML = '<div class="empty-state">没有找到符合条件的电影。<br /><button class="ctrl-btn" type="button" data-action="reset">清除全部筛选</button></div>';
       return;
     }
-
-    // 按评分分卷（filtered 已按当前排序排好，各卷继承该顺序）
-    const buckets = {};
-    VOLUMES.forEach((v) => (buckets[v.key] = []));
-    filtered.forEach((m) => buckets[volKeyOf(m)].push(m));
-
-    // 大卷分块渲染队列：{(grid, items)}
-    const queue = [];
-
-    VOLUMES.forEach((v) => {
-      const items = buckets[v.key];
-      if (!items.length) return;
-      const expanded = expandedVolumes.has(v.key);
-      const show = expanded ? items : items.slice(0, PREVIEW_N);
-      const vol = document.createElement("div");
-      vol.className = "volume" + (expanded ? " expanded" : "");
-      vol.dataset.vol = v.key;
-      const canToggle = items.length > PREVIEW_N;
-      vol.innerHTML = `
-        <div class="volume-head">
-          <div class="volume-title">
-            ${v.stars ? `<span class="volume-stars" aria-hidden="true">${v.stars}</span>` : `<span class="volume-stars none" aria-hidden="true">—</span>`}
-            <h3>${v.title}</h3>
-            <span class="volume-en">${v.en}</span>
+    const group = $("#f-group")?.dataset.value || "timeline";
+    if (group === "rating") {
+      if (count) count.innerHTML = `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部 · 每卷先展示 ${PREVIEW_N} 部`;
+      const buckets = new Map([[5, []], [4, []], [3, []], [2, []], [0, []]]);
+      filtered.forEach((m) => buckets.get(volKeyOf(m)).push(m));
+      VOLUMES.forEach((v) => {
+        const items = buckets.get(v.key);
+        if (!items.length) return;
+        const expanded = expandedVolumes.has(v.key);
+        const show = expanded ? items : items.slice(0, PREVIEW_N);
+        const canToggle = items.length > PREVIEW_N;
+        const vol = document.createElement("div");
+        vol.className = "volume" + (expanded ? " expanded" : "");
+        vol.dataset.vol = v.key;
+        vol.innerHTML = `
+          <div class="volume-head">
+            <div class="volume-title">
+              ${v.stars ? `<span class="volume-stars" aria-hidden="true">${v.stars}</span>` : `<span class="volume-stars none" aria-hidden="true">—</span>`}
+              <h3>${v.title}</h3>
+              <span class="volume-en">${v.en}</span>
+            </div>
+            <div class="volume-meta">
+              <span class="volume-count">${items.length} 部</span>
+              ${canToggle ? `<button class="volume-toggle" type="button" data-vol="${v.key}" aria-expanded="${expanded}">${expanded ? "收起本卷 ↑" : `展开本卷全部 ${items.length} 部 ↓`}</button>` : ""}
+            </div>
           </div>
-          <div class="volume-meta">
-            <span class="volume-count">${items.length} 部</span>
-            ${canToggle ? `<button class="volume-toggle" data-vol="${v.key}">${expanded ? "收起本卷 ↑" : `展开本卷全部 ${items.length} 部 ↓`}</button>` : ""}
-          </div>
-        </div>
-        <div class="poster-grid"></div>`;
-      root.appendChild(vol);
-      const grid = $(".poster-grid", vol);
-      if (show.length <= PREVIEW_N) {
-        show.forEach((m) => grid.appendChild(makeCard(m))); // 量小，同步渲染
-      } else {
-        queue.push({ grid, items: show }); // 量大队列，分块追加
+          <div class="poster-grid"></div>`;
+        const grid = $(".poster-grid", vol);
+        const frag = document.createDocumentFragment();
+        show.forEach((m) => frag.appendChild(makeCard(m)));
+        grid.appendChild(frag);
+        root.appendChild(vol);
+      });
+      if (opts.refocusVol != null) {
+        const nb = `.volume-toggle[data-vol="${opts.refocusVol}"]`;
+        $(nb, root)?.focus();
       }
-    });
-
-    // 展开/收起
-    $$(".volume-toggle", root).forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const k = +btn.dataset.vol;
-        if (expandedVolumes.has(k)) expandedVolumes.delete(k);
-        else expandedVolumes.add(k);
-        renderGrid();
-      })
-    );
-
-    // 分块处理大队列（仅用户展开某卷时触发）
-    if (queue.length) {
-      let qi = 0, idx = 0;
-      const CHUNK = 60;
-      (function chunk() {
-        if (gen !== gridGen) return; // 已被新一轮渲染取代
-        while (qi < queue.length) {
-          const { grid, items } = queue[qi];
-          const end = Math.min(idx + CHUNK, items.length);
-          for (; idx < end; idx++) grid.appendChild(makeCard(items[idx]));
-          if (idx < items.length) { requestAnimationFrame(chunk); return; }
-          qi++; idx = 0;
-        }
-      })();
+      return;
+    }
+    // 时间线：不分卷，逐批展开
+    const show = filtered.slice(0, visibleCount);
+    const grid = document.createElement("div");
+    grid.className = "poster-grid";
+    const frag = document.createDocumentFragment();
+    show.forEach((m) => frag.appendChild(makeCard(m)));
+    grid.appendChild(frag);
+    root.appendChild(grid);
+    writeGridCount(show.length);
+    if (filtered.length > visibleCount && wrap) {
+      wrap.hidden = false;
+      const btn = $("#loadMore");
+      if (btn) btn.textContent = `再展开 ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} 部（已展开 ${show.length} / ${filtered.length}）`;
     }
   }
+  function writeGridCount(shown) {
+    const el2 = $("#collCount");
+    if (el2) el2.innerHTML = `已展开 <b>${shown}</b> / 命中 ${filtered.length} 部（共 ${MOVIES.length} 部）`;
+  }
 
-  // ---------- 灯箱 ----------
-  let lastFocus = null;
-  const LB_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  function openLightbox(m) {
-    lastFocus = document.activeElement;
-    const lb = $("#lightbox");
-    const card = $("#lightboxCard");
-    const dirNames = (m.directors || []).slice(0, 4);
-    const directorCell = dirNames.length
-      ? dirNames.map((d) => `<button class="fact-link" data-dir="${escapeHtml(d)}" type="button">${escapeHtml(d)}</button>`).join("、")
-      : "—";
-    const facts = [
-      ["导演", directorCell, true],
-      ["主演", (m.actors || []).slice(0, 6).join("、") || "—"],
-      ["类型", (m.genres || []).join("、") || "—"],
-      ["国家", (m.countries || []).join("、") || "—"],
-      ["年份", m.year || "—"],
-      ["片长", m.runtime ? m.runtime + " 分钟" : "—"],
-      ["上映", (m.releaseDates || []).slice(0, 2).join("；") || "—"],
-      ["又名", (m.aka || []).slice(0, 3).join("、") || "—"],
-    ];
-    card.innerHTML = `<div class="lightbox-poster">${posterImg(m, "")}</div><div class="lightbox-body">
-      <h3>${escapeHtml(m.title)}</h3>
-      <p class="alt">${escapeHtml(m.alt || "")}</p>
-      <div class="lightbox-ratings">
-        <div class="blk my"><span class="label">私人评分</span><span class="val">${m.myRating ? stars(m.myRating) : "未评"}</span></div>
-        <div class="blk"><span class="label">豆瓣评分</span><span class="val">${m.doubanRating ?? "—"}</span></div>
-        <div class="blk"><span class="label">评分人数</span><span class="val">${(m.ratingCount || 0).toLocaleString()}</span></div>
-      </div>
-      ${m.myComment ? `<div class="lightbox-comment"><span class="kicker">My Words</span>${escapeHtml(m.myComment)}</div>` : ""}
-      <div class="lightbox-facts">${facts.map(([k, v, html]) => `<div class="row"><span class="k">${k}</span><span>${html ? v : escapeHtml(v)}</span></div>`).join("")}</div>
-      ${m.url ? `<a class="lightbox-link" href="${m.url}" target="_blank" rel="noopener">在豆瓣查看 →</a>` : ""}
-    </div>`;
-    lb.classList.add("open");
-    document.body.style.overflow = "hidden";
-    // 焦点陷阱：Tab 在灯箱内循环
-    lb.addEventListener("keydown", trapFocus);
-    // 点导演名 → 跳转片单并按该导演筛选
-    $$(".fact-link", card).forEach((b) =>
-      b.addEventListener("click", () => {
-        const dir = b.dataset.dir;
-        closeLightbox();
-        scrollToCollection();
-        const search = $("#f-search");
-        if (search) { search.value = dir; applyFilters(); }
-      })
-    );
-    $("#lightboxClose").focus();
+  // ---------- 搜索建议 ----------
+  function highlight(text, q) {
+    if (!q) return escapeHtml(text);
+    const lower = text.toLowerCase();
+    let out = "", i = 0;
+    while (true) {
+      const idx = lower.indexOf(q, i);
+      if (idx < 0) { out += escapeHtml(text.slice(i)); break; }
+      out += escapeHtml(text.slice(i, idx)) + "<mark>" + escapeHtml(text.slice(idx, idx + q.length)) + "</mark>";
+      i = idx + q.length;
+    }
+    return out;
   }
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function updateSuggest() {
+    const input = $("#f-search"), box = $("#f-suggest");
+    if (!input || !box) return;
+    const q = input.value.trim().toLowerCase();
+    if (!q) { hideSuggest(); return; }
+    const matches = MOVIES.filter((m) => m._hay.includes(q)).slice(0, 8);
+    if (!matches.length) { hideSuggest(); return; }
+    box.innerHTML = matches.map((m, i) => {
+      const dir = (m.directors || [])[0] || "";
+      let snippet = "";
+      const comment = m.myComment || "";
+      const ci = comment.toLowerCase().indexOf(q);
+      if (ci >= 0) {
+        const s = Math.max(0, ci - 12), e2 = Math.min(comment.length, ci + q.length + 22);
+        snippet = `<span class="s-snippet">${s > 0 ? "…" : ""}${highlight(comment.slice(s, e2), q)}${e2 < comment.length ? "…" : ""}</span>`;
+      }
+      return `<li role="option" aria-selected="false" data-id="${escapeHtml(m.id)}" data-idx="${i}"><span class="s-title">${escapeHtml(m.title)}</span><span class="s-meta">${escapeHtml(m.year || "")}${dir ? " · " + escapeHtml(dir) : ""}</span>${snippet}</li>`;
+    }).join("");
+    box.hidden = false;
+    suggestIdx = -1;
+    input.setAttribute("aria-expanded", "true");
   }
-  function scrollToCollection() {
+  function moveSuggest(dir) {
+    const box = $("#f-suggest");
+    if (!box) return;
+    const items = $$("li[data-id]", box);
+    if (!items.length) return;
+    if (suggestIdx < 0) suggestIdx = dir > 0 ? 0 : items.length - 1;
+    else suggestIdx = Math.max(0, Math.min(items.length - 1, suggestIdx + dir));
+    items.forEach((li, i) => { const on = i === suggestIdx; li.classList.toggle("active", on); li.setAttribute("aria-selected", String(on)); });
+    items[suggestIdx].scrollIntoView({ block: "nearest" });
+  }
+  function hideSuggest() {
+    const box = $("#f-suggest"), input = $("#f-search");
+    if (box) { box.hidden = true; box.innerHTML = ""; }
+    if (input) input.setAttribute("aria-expanded", "false");
+    suggestIdx = -1;
+  }
+
+  function resetFilters(opts = {}) {
+    CHIP_IDS.forEach((id) => {
+      const r = $(id);
+      if (!r || !r._set) return;
+      r._set(id === "#f-sort" || id === "#f-group" ? r._default : "", false);
+    });
+    const q = $("#f-search");
+    if (q) q.value = "";
+    hideSuggest();
+    expandedVolumes.clear();
+    if (!opts.skipApply) applyFilters();
+  }
+  function goToCollection() {
     const sec = $("#sec-collection");
     if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function filterByQuery(name) {
+    resetFilters({ skipApply: true });
+    const q = $("#f-search");
+    if (q) q.value = name;
+    applyFilters();
+    goToCollection();
+  }
+  function filterByFacet(type, value) {
+    resetFilters({ skipApply: true });
+    if (type === "genre") $("#f-genre")?._set(value, false);
+    else if (type === "country") $("#f-country")?._set(value, false);
+    applyFilters();
+    goToCollection();
+  }
+
+  // ============================================================
+  // 灯箱：上一部/下一部、hash 路由、关联筛选
+  // ============================================================
+  let lbList = MOVIES, lbIndex = -1, lbLastFocus = null;
+  const LB_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function lightboxFacts(m) {
+    if (!m.hasDetail) return "";
+    const chips = (names, type) => names.map((n) => `<button class="fact-link" type="button" data-filter="${type}" data-value="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("");
+    const dirs = (m.directors || []).slice(0, 4);
+    const rows = [
+      ["导演", dirs.length ? chips(dirs, "director") : "—"],
+      ["主演", (m.actors || []).length ? chips(m.actors.slice(0, 6), "actor") : "—"],
+      ["类型", (m.genres || []).length ? chips(m.genres, "genre") : "—"],
+      ["国家", (m.countries || []).length ? chips(m.countries, "country") : "—"],
+      ["年份", escapeHtml(m.year || "—")],
+      ["片长", m.runtime ? m.runtime + " 分钟" : "—"],
+      ["上映", escapeHtml((m.releaseDates || []).slice(0, 2).join("；") || "—")],
+      ["又名", escapeHtml((m.aka || []).slice(0, 3).join("、") || "—")],
+    ];
+    return `<div class="lightbox-facts">${rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join("")}</div>`;
+  }
+
+  function renderLightbox() {
+    const card = $("#lightboxCard");
+    const m = lbList[lbIndex];
+    if (!card || !m) return;
+    const hasPrev = lbIndex > 0, hasNext = lbIndex < lbList.length - 1;
+    card.innerHTML = `
+      <div class="lightbox-poster">${posterHTML(m.poster, m.title)}</div>
+      <div class="lightbox-body">
+        <div class="lb-nav">
+          <div class="lb-prevnext">
+            <button class="lb-btn" id="lbPrev" type="button" ${hasPrev ? "" : "disabled"} aria-label="上一部">← 上一部</button>
+            <button class="lb-btn" id="lbNext" type="button" ${hasNext ? "" : "disabled"} aria-label="下一部">下一部 →</button>
+          </div>
+          <span class="lb-pos" aria-live="polite">${lbIndex + 1} / ${lbList.length}</span>
+          <button class="lb-close" id="lbClose" type="button" aria-label="关闭">×</button>
+        </div>
+        <h3 class="lb-title" id="lbTitle">${escapeHtml(m.title)}</h3>
+        ${m.alt ? `<p class="lb-alt">${escapeHtml(m.alt)}</p>` : ""}
+        <div class="lightbox-ratings">
+          <div class="blk my"><span class="label">私人评分</span><span class="val">${m.myRating ? stars(m.myRating) : "未评"}</span></div>
+          <div class="blk"><span class="label">豆瓣评分</span><span class="val">${m.doubanRating ?? "—"}</span></div>
+          <div class="blk"><span class="label">评分人数</span><span class="val">${m.ratingCount ? fmtNum(m.ratingCount) : "—"}</span></div>
+        </div>
+        ${m.myDate ? `<p class="lb-date">标记于 ${escapeHtml(fmtDate(m.myDate))}</p>` : ""}
+        ${m.myComment ? `<blockquote class="lightbox-comment"><span class="kicker">My Words</span>${escapeHtml(m.myComment)}</blockquote>` : ""}
+        ${m.hasDetail ? lightboxFacts(m) : `<p class="lb-missing">豆瓣资料页暂未取到，这里只列片单里的信息。</p>`}
+        ${m.url ? `<a class="lightbox-link" href="${escapeHtml(m.url)}" target="_blank" rel="noopener">在豆瓣查看 →</a>` : ""}
+      </div>`;
+    wirePosterFallbacks(card);
+    $("#lbClose", card)?.addEventListener("click", closeLightbox);
+    $("#lbPrev", card)?.addEventListener("click", () => navigateLightbox(-1));
+    $("#lbNext", card)?.addEventListener("click", () => navigateLightbox(1));
+    $$(".fact-link", card).forEach((b) => b.addEventListener("click", () => {
+      const type = b.dataset.filter, value = b.dataset.value;
+      leaveLightboxNoHistory();
+      if (type === "genre" || type === "country") filterByFacet(type, value);
+      else filterByQuery(value);
+    }));
+  }
+
+  function showLightboxDom() {
+    const lb = $("#lightbox");
+    if (!lb) return;
+    lb.hidden = false;
+    lb.classList.add("open");
+    document.body.style.overflow = "hidden";
+    lb.addEventListener("keydown", trapFocus);
+    requestAnimationFrame(() => $("#lbClose")?.focus());
+  }
+  function hideLightbox() {
+    const lb = $("#lightbox");
+    if (!lb || lb.hidden) return;
+    lb.hidden = true;
+    lb.classList.remove("open");
+    lb.removeEventListener("keydown", trapFocus);
+    document.body.style.overflow = "";
+    if (lbLastFocus && lbLastFocus.focus && lbLastFocus !== document.body && document.contains(lbLastFocus)) lbLastFocus.focus();
+    lbLastFocus = null;
+    lbIndex = -1;
+  }
+  function leaveLightboxNoHistory() {
+    hideLightbox();
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  }
+  function openLightbox(m, list, opts = {}) {
+    if (!m) return;
+    lbLastFocus = document.activeElement;
+    lbList = (list && list.length ? list.slice() : MOVIES);
+    let idx = lbList.findIndex((x) => x.id === m.id);
+    if (idx < 0) { lbList = MOVIES; idx = lbList.findIndex((x) => x.id === m.id); }
+    if (idx < 0) return;
+    lbIndex = idx;
+    renderLightbox();
+    showLightboxDom();
+    if (!opts.noPush) {
+      try { history.pushState({ vjFilm: m.id }, "", location.pathname + location.search + "#film-" + encodeURIComponent(m.id)); } catch (e) {}
+    }
+  }
+  function navigateLightbox(delta) {
+    const lb = $("#lightbox");
+    if (!lb || lb.hidden) return;
+    const n = lbIndex + delta;
+    if (n < 0 || n >= lbList.length) return;
+    lbIndex = n;
+    renderLightbox();
+    const m = lbList[lbIndex];
+    try { history.replaceState({ vjFilm: m.id }, "", location.pathname + location.search + "#film-" + encodeURIComponent(m.id)); } catch (e) {}
+    requestAnimationFrame(() => $("#lbClose")?.focus());
+  }
+  function closeLightbox() {
+    if (history.state && history.state.vjFilm) { history.back(); }
+    else { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} hideLightbox(); }
+  }
+  function syncFromHash() {
+    const lb = $("#lightbox");
+    if (!lb) return;
+    const mm = location.hash.match(/^#film-(.+)$/);
+    if (mm) {
+      let id = mm[1];
+      try { id = decodeURIComponent(id); } catch (e) {}
+      const movie = MOVIE_BY_ID.get(id);
+      if (movie && lb.hidden) {
+        lbLastFocus = document.activeElement;
+        lbList = filtered.includes(movie) ? filtered.slice() : MOVIES;
+        lbIndex = lbList.findIndex((x) => x.id === movie.id);
+        if (lbIndex < 0) { lbList = MOVIES; lbIndex = lbList.findIndex((x) => x.id === movie.id); }
+        renderLightbox();
+        showLightboxDom();
+      }
+    } else if (!lb.hidden) {
+      hideLightbox();
+    }
   }
   function trapFocus(e) {
     if (e.key !== "Tab") return;
     const lb = $("#lightbox");
-    const focusables = $$(LB_SELECTOR, lb).filter((el) => el.offsetParent !== null || el === $("#lightboxClose"));
+    const focusables = $$(LB_SELECTOR, lb).filter((n) => n.offsetParent !== null || n === $("#lbClose"));
     if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    const first = focusables[0], last = focusables[focusables.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
-  function closeLightbox() {
-    const lb = $("#lightbox");
-    lb.classList.remove("open");
-    lb.removeEventListener("keydown", trapFocus);
-    document.body.style.overflow = "";
-    if (lastFocus) lastFocus.focus();
-  }
-  $("#lightboxClose")?.addEventListener("click", closeLightbox);
-  $("#lightbox")?.addEventListener("click", (e) => { if (e.target.id === "lightbox") closeLightbox(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
-
-  // ---------- 目录导航 ----------
-  function renderTOC() {
-    const sections = $$("section[id]");
-    const toc = $("#toc");
-    if (!toc) return;
-    const labels = {
-      "sec-note": "卷首", "sec-numbers": "数说", "sec-calendar": "日历", "sec-scatter": "坐标",
-      "sec-collection": "片单", "sec-genre": "类型", "sec-atlas": "版图", "sec-decades": "年代",
-      "sec-trend": "趋势", "sec-company": "创作者", "sec-year": "年度", "sec-colophon": "版权",
-    };
-    toc.innerHTML = sections.map((s) => `<li><a href="#${s.id}" data-id="${s.id}">${labels[s.id] || s.id}</a></li>`).join("");
-    // 滚动高亮
-    const links = $$(".toc a");
-    const obs = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (e.isIntersecting) {
-          links.forEach((l) => l.classList.toggle("active", l.dataset.id === e.target.id));
-        }
-      });
-    }, { rootMargin: "-40% 0px -55% 0px" });
-    sections.forEach((s) => obs.observe(s));
-    // 移动端：点目录链接后收起导航
-    links.forEach((l) => l.addEventListener("click", () => {
-      const nav = $("#topNav");
-      if (nav && nav.classList.contains("open")) nav.classList.remove("open");
-      const t = $("#navToggle");
-      if (t) { t.setAttribute("aria-expanded", "false"); t.textContent = "☰"; }
-    }));
-  }
-
-  // 移动端导航展开/收起
-  function initNavToggle() {
-    const btn = $("#navToggle");
-    const nav = $("#topNav");
-    if (!btn || !nav) return;
-    btn.addEventListener("click", () => {
-      const open = nav.classList.toggle("open");
-      btn.setAttribute("aria-expanded", String(open));
-      btn.textContent = open ? "✕" : "☰";
-    });
-  }
-
-  // ---------- 滚动揭示 ----------
-  function initReveal() {
-    const items = $$(".reveal");
-    const obs = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); obs.unobserve(e.target); } });
-    }, { threshold: 0.15 });
-    items.forEach((i) => obs.observe(i));
-  }
 
   // ---------- 主题切换 ----------
-  // 优先级：localStorage 用户选择 > prefers-color-scheme 系统；切换后以 localStorage 覆盖
-  function initTheme() {
+  function syncThemeUI() {
     const btn = $("#themeToggle");
     if (!btn) return;
-    const saved = localStorage.getItem("vj-theme");
-    const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const dark = saved ? saved === "dark" : sysDark;
-    document.body.classList.toggle("dark", dark);
-    btn.textContent = dark ? "白昼" : "阅览室";
+    const dark = isDark();
+    btn.setAttribute("aria-label", dark ? "切换至日间模式" : "切换至夜间模式");
+    const ic = $(".tt-icon", btn), lb = $(".tt-label", btn);
+    if (ic) ic.textContent = dark ? "☀" : "☾";
+    if (lb) lb.textContent = dark ? "日间" : "夜间";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#14131a" : "#faf8f4");
+  }
+  function initTheme() {
+    const btn = $("#themeToggle");
+    syncThemeUI();
+    if (!btn) return;
     btn.addEventListener("click", () => {
-      const d = document.body.classList.toggle("dark");
-      btn.textContent = d ? "白昼" : "阅览室";
-      localStorage.setItem("vj-theme", d ? "dark" : "light");
-      // 主题切换后重绘日历（色阶随主题取不同套）；仅当已渲染过才重绘，避免提前触发懒渲染
+      DOC_EL.classList.toggle("dark");
+      try { localStorage.setItem("vj-theme", isDark() ? "dark" : "light"); } catch (e) {}
+      syncThemeUI();
       if ($("#calendarChart")?.children.length) renderCalendar();
     });
   }
 
-  // ---------- 版权页时间戳 ----------
-  function renderColophon() {
-    const s = $("#colophonStamp");
-    if (!s || !DATA.generatedAt) return;
-    const d = new Date(DATA.generatedAt);
-    s.textContent = `Generated ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")} · ${STATS.total || 0} titles archived`;
-  }
-
-  // ---------- 结构化数据 JSON-LD（社交分享富文本）----------
-  function renderJSONLD() {
-    const el = $("#ld-json");
-    if (!el) return;
-    const items = MOVIES.slice(0, 50).map((m, i) => ({
-      "@type": "ListItem", position: i + 1, name: m.title,
-      url: m.url || undefined,
-    }));
-    const ld = {
-      "@context": "https://schema.org",
-      "@type": "ItemList",
-      name: "观影手记 · The Viewing Journal",
-      description: "一份私人的电影观看记录。",
-      numberOfItems: MOVIES.length,
-      itemListElement: items,
-    };
-    el.textContent = JSON.stringify(ld);
-  }
-
-  // ---------- 片单附加控件：随机一部 / 重置筛选 / 搜索建议 ----------
-  function initCollectionExtras() {
-    // 随机一部
-    $("#f-random")?.addEventListener("click", () => {
-      const pool = filtered.length ? filtered : MOVIES;
-      openLightbox(pool[Math.floor(Math.random() * pool.length)]);
-    });
-    // 重置筛选
-    $("#f-reset")?.addEventListener("click", () => {
-      CHIP_IDS.forEach((id) => { const r = $(id); if (r && r._reset) r._reset(); });
-      const sortRoot = $("#f-sort");
-      if (sortRoot) { sortRoot.dataset.value = "date-desc"; const lbl = $(".chip-label", sortRoot); if (lbl) lbl.textContent = "最新观看"; const def = $('.chip-opt[data-value="date-desc"]', sortRoot); if (def) { $$(".chip-opt", sortRoot).forEach((o) => o.classList.toggle("active", o === def)); } }
-      const q = $("#f-search"); if (q) q.value = "";
-      hideSuggest();
-      applyFilters();
-    });
-    // 搜索自动补全
-    const input = $("#f-search");
-    const box = $("#f-suggest");
-    if (input && box) {
-      input.addEventListener("input", debounce(() => updateSuggest(input, box), 120));
-      input.addEventListener("focus", () => updateSuggest(input, box));
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { hideSuggest(); return; }
-        if (box.hidden) return;
-        if (e.key === "ArrowDown") { e.preventDefault(); moveSuggest(box, 1); }
-        else if (e.key === "ArrowUp") { e.preventDefault(); moveSuggest(box, -1); }
-        else if (e.key === "Enter" && suggestIdx >= 0) {
-          const li = $$("li", box)[suggestIdx];
-          if (li) {
-            e.preventDefault();
-            const m = MOVIES.find((x) => x.id === li.dataset.id);
-            if (m) openLightbox(m);
-            hideSuggest();
-          }
-        }
-      });
-      document.addEventListener("click", (e) => {
-        if (!box.contains(e.target) && e.target !== input) hideSuggest();
-      });
-    }
-  }
-  let suggestIdx = -1; // 搜索建议当前高亮项，-1 表示未选中
-  function updateSuggest(input, box) {
-    const q = input.value.trim().toLowerCase();
-    if (!q) { hideSuggest(); return; }
-    const matches = MOVIES.filter((m) => {
-      const hay = (m.title + " " + m.alt + " " + (m.directors || []).join(" ")).toLowerCase();
-      return hay.includes(q);
-    }).slice(0, 8);
-    if (!matches.length) { hideSuggest(); return; }
-    box.innerHTML = matches.map((m, i) =>
-      `<li role="option" data-id="${m.id}" data-idx="${i}"><span class="s-title">${escapeHtml(m.title)}</span><span class="s-meta">${m.year || ""}　${escapeHtml((m.directors || []).slice(0, 1).join(""))}</span></li>`
-    ).join("");
-    box.hidden = false;
-    suggestIdx = -1;
-    $$("li", box).forEach((li) =>
-      li.addEventListener("click", () => {
-        const m = MOVIES.find((x) => x.id === li.dataset.id);
-        if (m) openLightbox(m);
-        hideSuggest();
-      })
-    );
-  }
-  function moveSuggest(box, dir) {
-    const items = $$("li", box);
-    if (!items.length) return;
-    suggestIdx = Math.max(-1, Math.min(suggestIdx + dir, items.length - 1));
-    items.forEach((li, i) => li.classList.toggle("active", i === suggestIdx));
-    if (suggestIdx >= 0) items[suggestIdx].scrollIntoView({ block: "nearest" });
-  }
-  function hideSuggest() { const box = $("#f-suggest"); if (box) { box.hidden = true; box.innerHTML = ""; } }
-
-  // 非首屏图表延迟渲染：进入视口附近才绘制，避免首屏一次性算完所有 SVG
-  function lazyRender(id, fn) {
-    const node = $(id);
-    if (!node) { fn(); return; }
-    const rect = node.getBoundingClientRect();
-    // 已在视口内则立即渲染
-    if (rect.top < window.innerHeight + 400) { fn(); return; }
+  // ---------- 滚动揭示、懒渲染、进度条 ----------
+  function initReveal() {
+    const items = $$(".reveal");
+    if (!("IntersectionObserver" in window)) { items.forEach((i) => i.classList.add("in")); return; }
     const obs = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (e.isIntersecting) { fn(); obs.disconnect(); }
-      });
-    }, { rootMargin: "400px 0px" });
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); obs.unobserve(e.target); } });
+    }, { threshold: 0.08 });
+    items.forEach((i) => obs.observe(i));
+  }
+  function lazyRender(selector, fn) {
+    const node = $(selector);
+    if (!node) { fn(); return; }
+    const near = () => node.getBoundingClientRect().top < window.innerHeight + 500;
+    if (near()) { fn(); return; }
+    if (!("IntersectionObserver" in window)) { fn(); return; }
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { obs.disconnect(); fn(); } });
+    }, { rootMargin: "500px 0px" });
     obs.observe(node);
   }
-
-  // ---------- 滚动进度条：贴底超细暗红线，如电影播放进度条 ----------
   function initScrollProgress() {
     const bar = $("#scrollProgress");
     if (!bar) return;
@@ -983,51 +1133,116 @@
       bar.style.width = Math.min(100, Math.max(0, w)) + "%";
       ticking = false;
     };
-    window.addEventListener("scroll", () => {
-      if (!ticking) { requestAnimationFrame(update); ticking = true; }
-    }, { passive: true });
+    window.addEventListener("scroll", () => { if (!ticking) { requestAnimationFrame(update); ticking = true; } }, { passive: true });
     window.addEventListener("resize", update, { passive: true });
     update();
   }
 
-  // 刊头标题「观影手记」点击/回车回到顶部
-  function initToTop() {
-    const t = $("#toTop");
-    if (!t) return;
-    const top = () => window.scrollTo({ top: 0, behavior: "smooth" });
-    t.addEventListener("click", top);
-    t.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); top(); }
+  // ---------- 全局事件绑定 ----------
+  function initBindings() {
+    $("#heroRandom")?.addEventListener("click", () => {
+      const pool = MOVIES.length ? MOVIES : [];
+      if (!pool.length) return;
+      openLightbox(pool[Math.floor(Math.random() * pool.length)], pool);
     });
+    $("#f-random")?.addEventListener("click", () => {
+      const pool = filtered.length ? filtered : MOVIES;
+      if (!pool.length) return;
+      openLightbox(pool[Math.floor(Math.random() * pool.length)], pool);
+    });
+    $("#f-reset")?.addEventListener("click", () => resetFilters());
+    $("#backTop")?.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      const h = $("#mastheadTitle");
+      if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+    });
+    // 片单点击委托：海报卡 / 重置 / 分卷展开
+    const gridRoot = $("#posterGrid");
+    gridRoot?.addEventListener("click", (e) => {
+      const reset = e.target.closest('[data-action="reset"]');
+      if (reset) { resetFilters(); return; }
+      const vt = e.target.closest(".volume-toggle");
+      if (vt) {
+        const k = +vt.dataset.vol;
+        if (expandedVolumes.has(k)) expandedVolumes.delete(k); else expandedVolumes.add(k);
+        renderGrid({ refocusVol: k });
+        return;
+      }
+      const card = e.target.closest(".poster-card");
+      if (card) {
+        const m = MOVIE_BY_ID.get(card.dataset.id);
+        if (m) openLightbox(m, filtered);
+      }
+    });
+    // 继续展开
+    $("#loadMore")?.addEventListener("click", () => {
+      visibleCount += PAGE_SIZE;
+      renderGrid();
+      const btn = $("#loadMore");
+      if (btn && !btn.closest("[hidden]")) btn.focus();
+      else $$("#posterGrid .poster-card").pop()?.focus();
+    });
+    // 新近手记
+    $("#recentNotes")?.addEventListener("click", (e) => {
+      const card = e.target.closest(".note-card");
+      if (!card) return;
+      const m = MOVIE_BY_ID.get(card.dataset.id);
+      if (!m) return;
+      const list = (STATS.recentNoteIds || []).map((id) => MOVIE_BY_ID.get(id)).filter(Boolean);
+      openLightbox(m, list);
+    });
+    // 散点附注片单
+    [["#treasureList", "treasures"], ["#overhypedList", "overhyped"]].forEach(([sel, key]) => {
+      $(sel)?.addEventListener("click", (e) => {
+        const row = e.target.closest(".film-row");
+        if (!row) return;
+        const m = MOVIE_BY_ID.get(row.dataset.id);
+        if (!m) return;
+        const list = (STATS[key] || []).map((f) => MOVIE_BY_ID.get(f.id)).filter(Boolean);
+        openLightbox(m, list);
+      });
+    });
+    // 创作者名 → 片单搜索
+    $("#sec-company")?.addEventListener("click", (e) => {
+      const b = e.target.closest(".creator-link");
+      if (b) filterByQuery(b.dataset.name);
+    });
+    // 灯箱键盘：Esc 关闭，←/→ 翻片
+    document.addEventListener("keydown", (e) => {
+      const lb = $("#lightbox");
+      if (!lb || lb.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); closeLightbox(); }
+      else if (e.key === "ArrowLeft" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) { e.preventDefault(); navigateLightbox(-1); }
+      else if (e.key === "ArrowRight" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) { e.preventDefault(); navigateLightbox(1); }
+    });
+    // hash 路由：分享 #film-id 或浏览器前进/后退
+    window.addEventListener("popstate", syncFromHash);
+    window.addEventListener("hashchange", syncFromHash);
+    // 主题初始化（head 里的预判脚本已加 .dark，这里只同步按钮文案）
+    initTheme();
+    initNavToggle();
+    initCalendarToggle();
+    initReveal();
+    initScrollProgress();
   }
 
   // ---------- 启动 ----------
   function init() {
-    // 首屏：同步渲染
     renderMasthead();
     renderEditorNote();
+    renderRecentNotes();
     renderNumbers();
     renderTOC();
-    renderColophon();
-    renderJSONLD();
-    initTheme();
-    initNavToggle();
-    initCollection();        // 片单在首屏下方但体积可控，先初始化筛选与分卷
-    initReveal();
-    initCollectionExtras();
-    initScrollProgress();
-    initToTop();
-    // 非首屏图表：进入视口附近再渲染，降低首屏负担
-    lazyRender("#sec-calendar", renderCalendar);
+    initCollection();
+    initBindings();
+    lazyRender("#calendarChart", renderCalendar);
     lazyRender("#sec-scatter", () => { renderScatter(); renderFilmLists(); });
-    lazyRender("#genreBars", () => renderBars("#genreBars", STATS.genreCounts || []));
-    lazyRender("#countryBars", () => renderBars("#countryBars", (STATS.countryCounts || []).slice(0, 20)));
-    lazyRender("#sec-decades", renderDecades);
-    lazyRender("#sec-trend", renderTrend);
+    lazyRender("#sec-spectrum", renderSpectrum);
+    lazyRender("#sec-time", () => { renderDecades(); renderTrend(); });
     lazyRender("#sec-company", renderCompany);
     lazyRender("#sec-year", renderYearReview);
+    if (/^#film-/.test(location.hash)) syncFromHash();
   }
-
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

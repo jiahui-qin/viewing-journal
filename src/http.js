@@ -21,20 +21,42 @@ export class AuthWallError extends Error {
   }
 }
 
-// axios 实例：不自动跟随 302，便于检测登录跳转
+// axios 实例：不自动跟随 302，便于检测登录跳转；真正的重定向由 get() 手动跟随
 const client = axios.create({
   baseURL: "https://movie.douban.com",
   timeout: 30000,
   maxRedirects: 0,
-  validateStatus: (s) => s < 400, // 3xx 由我们处理
+  validateStatus: (s) => s < 400, // 3xx 进入我们自己的处理
   headers: baseHeaders,
 });
 
-// 检查响应是否撞上登录墙 / 验证码
-function checkAuthWall(html, status, headers) {
-  // 豆瓣登录跳转：302 -> /account/login
-  if (status === 302 && /\/account\/login/i.test(headers?.location || "")) {
+const MAX_REDIRECTS = 3;
+
+// 把 Location 解析为绝对地址
+function resolveLocation(location, fromUrl) {
+  try {
+    return new URL(location, fromUrl).href;
+  } catch {
+    return location;
+  }
+}
+
+// 登录墙 / 验证码跳转
+function checkRedirectAuth(location) {
+  if (!location) return;
+  if (/\/account\/login/i.test(location)) {
     throw new AuthWallError("被重定向到登录页，Cookie 可能已过期，请重新复制 DOUBAN_COOKIE");
+  }
+  if (/(sec\.douban\.com|\/misc\/sorry|captcha)/i.test(location)) {
+    throw new AuthWallError("触发了豆瓣访问验证，请求过快或被风控。请暂停一段时间后重试");
+  }
+}
+
+// 检查响应是否撞上登录墙 / 验证码，或只是重定向占位页
+function checkAuthWall(html, status, headers) {
+  if (status >= 300 && status < 400) {
+    checkRedirectAuth(headers?.location || "");
+    throw new Error(`HTTP ${status} 重定向未被跟随`);
   }
   if (typeof html === "string") {
     if (/\/account\/login|请先登录|登录豆瓣/.test(html) && html.length < 4000) {
@@ -43,18 +65,36 @@ function checkAuthWall(html, status, headers) {
     if (/请输入下面的验证码|访问验证|captcha/i.test(html) && html.length < 6000) {
       throw new AuthWallError("触发验证码，请求过快或被风控。请暂停一段时间后重试");
     }
+    // 防御：302 响应体（"302 Found"）被当作正文返回，绝不能让上层解析成电影数据
+    if (html.length < 300 && /^\s*3\d\d\s+(Found|Moved|Temporary|Permanent)/i.test(html)) {
+      throw new Error("收到重定向占位页（如 302 Found）而非页面正文");
+    }
   }
 }
 
-// 通用 GET：带重试 + 随机延迟
+// 通用 GET：带重试 + 随机延迟 + 手动跟随非登录重定向
 // kind: 'list' | 'detail' | 'poster'，用于选择请求间隔
 export async function get(url, kind = "list") {
   let lastErr;
   for (let attempt = 1; attempt <= config.maxRetries; attempt++) {
     try {
-      const res = await client.get(url, {
-        responseType: kind === "poster" ? "arraybuffer" : "text",
-      });
+      let target = url;
+      let res;
+      // 手动跟随 3xx（CDN 图片、详情页偶发跳转），登录墙/验证码跳转立即抛出
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        res = await client.get(target, {
+          responseType: kind === "poster" ? "arraybuffer" : "text",
+        });
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers?.location || "";
+          checkRedirectAuth(location);
+          if (!location) throw new Error(`HTTP ${res.status} 重定向但缺少 Location`);
+          if (hop === MAX_REDIRECTS) throw new Error(`重定向次数过多（超过 ${MAX_REDIRECTS} 次）`);
+          target = resolveLocation(location, target.startsWith("http") ? target : "https://movie.douban.com" + target);
+          continue;
+        }
+        break;
+      }
       checkAuthWall(res.data, res.status, res.headers);
       // 请求成功后等待随机延迟，避免连续请求触发风控
       await randomDelay(...config.delay[kind]);
@@ -68,12 +108,14 @@ export async function get(url, kind = "list") {
         err.code === "ECONNABORTED" ||
         err.code === "ETIMEDOUT" ||
         status === 429 ||
-        (status >= 500 && status < 600);
+        (status >= 500 && status < 600) ||
+        (status >= 300 && status < 400) ||
+        /重定向|占位页/.test(err.message || "");
       if (!retryable || attempt === config.maxRetries) throw err;
 
       // 指数退避：2s, 4s, 8s
       const backoff = 2000 * Math.pow(2, attempt - 1);
-      console.warn(`  [重试 ${attempt}/${config.maxRetries}] ${status || err.code}，${backoff}ms 后重试`);
+      console.warn(`  [重试 ${attempt}/${config.maxRetries}] ${status || err.code || err.message}，${backoff}ms 后重试`);
       await randomDelay(backoff, backoff + 1000);
     }
   }

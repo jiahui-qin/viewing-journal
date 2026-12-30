@@ -1,7 +1,7 @@
 {
   "name": "douban-movies",
   "version": "1.0.0",
-  "description": "豆瓣\"我看过的电影\"爬虫，支持增量更新",
+  "description": "豆瓣“我看过的电影”爬虫与个人观影手记展示页，支持增量更新",
   "type": "module",
   "main": "src/index.js",
   "bin": {
@@ -11,14 +11,30 @@
     "start": "node src/index.js",
     "full": "node src/index.js --full",
     "refresh-detail": "node src/index.js --refresh-detail",
-    "build:site": "node scripts/build-site.mjs"
+    "repair-detail": "node src/index.js --repair-detail",
+    "sanitize-data": "node scripts/sanitize-data.mjs",
+    "build:site": "node scripts/build-site.mjs",
+    "test": "node --test scripts/test_stats.mjs scripts/test_parsers.mjs",
+    "qa": "node scripts/qa.mjs",
+    "shots": "node scripts/shots.mjs"
   },
-  "keywords": ["douban", "crawler", "movies"],
+  "keywords": [
+    "douban",
+    "crawler",
+    "movies",
+    "viewing-journal"
+  ],
   "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "axios": "^1.7.7",
     "cheerio": "^1.0.0",
     "commander": "^12.1.0",
     "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }
