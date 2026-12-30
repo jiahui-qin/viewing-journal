@@ -841,3 +841,5 @@ html:has(dialog[open]) { overflow: hidden; }
 .year-rail { min-width: 0; max-width: 100%; }
 .chron-layout > * { min-width: 0; }
 @media (max-width: 1024px) { .year-rail { width: 100%; } }
+
+.div-title em { font-style: normal; font-family: var(--sans); font-size: 0.66rem; color: var(--ink-faint); font-weight: 400; margin-left: 0.35rem; }

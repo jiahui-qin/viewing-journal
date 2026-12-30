@@ -118,6 +118,8 @@ const dialogOpen = (page, id) => page.locator(id).evaluate((d) => d.open);
   const { ctx, page } = await make(1440, 1000, { query: "?mode=taste" });
   ok("taste mode active", (await page.locator(".mode-tab.active").textContent()).trim() === "口味");
   ok("divergence has 12 rows", (await page.locator("#divergenceChart .div-row").count()) === 12);
+  ok("no duplicated divergence lists", (await page.locator(".diverge-cols, #treasureList, #overhypedList").count()) === 0);
+  ok("divergence rows include year and threshold note", /2024/.test(await page.locator("#divergenceChart").textContent()) && /≥ 10000/.test(await page.locator("#divergenceNote").textContent()));
   ok("composition has 5 dimensions", (await page.locator("#compTabs .seg-btn").count()) === 5);
   await page.locator('.seg-btn[data-comp="country"]').click();
   await page.waitForTimeout(350);

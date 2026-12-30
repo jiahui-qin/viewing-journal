@@ -813,10 +813,6 @@
       scope = d.m + " 月 " + d.d + " 日的片单";
     } else if (btn.closest("#archiveGrid")) {
       list = filtered; scope = "片库筛选结果";
-    } else if (btn.closest("#treasureList")) {
-      list = (STATS.treasures || []).map((x) => MOVIE_BY_ID.get(x.id)).filter(Boolean); scope = "独爱宝藏";
-    } else if (btn.closest("#overhypedList")) {
-      list = (STATS.overhyped || []).map((x) => MOVIE_BY_ID.get(x.id)).filter(Boolean); scope = "大众力捧，我独无感";
     } else if (btn.closest("#divergenceChart")) {
       list = divergenceMovies(); scope = "和豆瓣的分歧";
     }
@@ -851,7 +847,7 @@
   // 卷三：口味（分歧 / 构成 / 时间）
   // ============================================================
   function renderDivergence() {
-    const insight = $("#divergenceInsight"), chart = $("#divergenceChart"), tl = $("#treasureList"), ol = $("#overhypedList");
+    const insight = $("#divergenceInsight"), chart = $("#divergenceChart");
     const t = (STATS.treasures || [])[0], o = (STATS.overhyped || [])[0];
     if (insight) {
       let text = "";
@@ -869,12 +865,11 @@
       const scored = MOVIES.filter((m) => m.myRating && m.doubanRating != null).length;
       chart.innerHTML = items.map((it) => {
         const pct = Math.max(6, Math.round((it.abs / maxAbs) * 48));
-        return `<button class="div-row" type="button" data-open-film="${escapeHtml(it.id)}" aria-label="打开《${escapeHtml(it.title)}》，我 ${it.mine} 星，豆瓣 ${it.douban}"><span class="div-title">${escapeHtml(it.title)}</span><span class="div-track"><i class="div-bar ${it.dir === "plus" ? "plus" : "minus"}" style="width:${pct}%"></i></span><span class="div-meta"><b>我 ${it.mine}★</b> · 豆瓣 ${it.douban}</span></button>`;
-      }).join("") + `<p class="bar-tail">金色向右 = 你比豆瓣宽容；暗红向左 = 你比豆瓣苛刻。基于双方都有分的 ${scored} 部样本；未评分与资料暂缺的影片不计入。</p>`;
+        return `<button class="div-row" type="button" data-open-film="${escapeHtml(it.id)}" aria-label="打开《${escapeHtml(it.title)}》，我 ${it.mine} 星，豆瓣 ${it.douban}"><span class="div-title">${escapeHtml(it.title)}${it.year ? `<em>${escapeHtml(it.year)}</em>` : ""}</span><span class="div-track"><i class="div-bar ${it.dir === "plus" ? "plus" : "minus"}" style="width:${pct}%"></i></span><span class="div-meta"><b>我 ${it.mine}★</b> · 豆瓣 ${it.douban}</span></button>`;
+      }).join("");
+      const note = $("#divergenceNote");
+      if (note) note.textContent = `金色向右 = 你比豆瓣宽容；暗红向左 = 你比豆瓣苛刻。前 6 部为“独爱宝藏”（豆瓣评分人数 ≥ 1000），后 6 部为“大众力捧，我独无感”（豆瓣评分人数 ≥ 10000）。基于双方都有分的 ${scored} 部样本；未评分与资料暂缺的影片不计入。`;
     }
-    const row = (f) => `<li><button class="film-row" type="button" data-open-film="${escapeHtml(f.id)}" aria-label="打开《${escapeHtml(f.title)}》"><span class="ft"><b>${escapeHtml(f.title)}</b><span class="yr">${escapeHtml(f.year || "")}</span></span><span class="fr"><span class="mine">${f.mine}★</span><span class="vs">/</span>${f.douban}</span></button></li>`;
-    if (tl) tl.innerHTML = (STATS.treasures || []).map(row).join("");
-    if (ol) ol.innerHTML = (STATS.overhyped || []).map(row).join("");
   }
 
   function compMeta(kind) {
