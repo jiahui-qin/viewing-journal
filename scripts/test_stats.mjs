@@ -72,7 +72,7 @@ test("按年章节：自动选片去重、理由透明，单部年份不凑数",
   const ch = stats.chapters[0];
   assert.equal(ch.year, "2026");
   assert.equal(ch.count, 6);
-  assert.equal(ch.summary, "这一年你看了 6 部。");
+  assert.equal(ch.summary, "这一年我看了 6 部。");
   const ids = ch.picks.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(ch.picks.length >= 2 && ch.picks.length <= 4);
@@ -83,7 +83,7 @@ test("按年章节：自动选片去重、理由透明，单部年份不凑数",
   assert.equal(oneCh.count, 1);
   assert.equal(oneCh.picks.length, 1);
   assert.equal(oneCh.picks[0].reason, "唯一一部");
-  assert.equal(oneCh.summary, "这一年你只看了 1 部。");
+  assert.equal(oneCh.summary, "这一年我只看了 1 部。");
 });
 
 test("文案不写死数字，随数据变化", () => {

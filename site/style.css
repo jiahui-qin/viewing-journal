@@ -843,3 +843,27 @@ html:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 1024px) { .year-rail { width: 100%; } }
 
 .div-title em { font-style: normal; font-family: var(--sans); font-size: 0.66rem; color: var(--ink-faint); font-weight: 400; margin-left: 0.35rem; }
+
+/* ============ 手机端字体与文案可读性修正 ============ */
+:root { --latin: "Playfair Display", "Noto Serif SC", Georgia, serif; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.cover-sub { font-family: var(--serif); font-style: normal; font-size: 0.94rem; line-height: 1.65; }
+.cover-sub-en { font-family: var(--latin); font-style: italic; }
+.drawer-alt { font-family: var(--serif); font-style: normal; }
+.colophon p { font-style: normal; }
+.poster-placeholder, .empty-state, .day-empty { font-style: normal; }
+.archive-search input { font-size: 16px; }
+@media (max-width: 760px) {
+  .cover-sub { font-size: 0.9rem; }
+  .cover-meta, .latest-kicker, .reason-tag, .chapter-kicker, .chapter-meta, .pick-meta, .day-count, .day-film-meta, .cal-legend, .bar-tail, .poster-sub, .drawer-scope, .drawer-date, .drawer-facts .k, .palette-hint, .div-meta { font-size: 0.75rem; }
+  .view-head .desc { font-size: 0.88rem; }
+  .module-desc { font-size: 0.82rem; }
+  .archive-search input, .palette-input-wrap input { font-size: 16px; }
+  .comp-name em, .comp-count { font-size: 0.76rem; }
+  .div-title em { font-size: 0.72rem; }
+  .div-title { font-size: 0.88rem; }
+  .div-row { grid-template-columns: minmax(0, 104px) minmax(0, 1fr) minmax(0, 118px); gap: 0.45rem; }
+  .latest-quote { font-size: 1rem; line-height: 1.65; }
+  .pick-quote { font-size: 0.9rem; }
+  body { line-height: 1.7; }
+}

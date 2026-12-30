@@ -142,7 +142,7 @@ function computeChapters(movies) {
       const ratingPool = ys.filter((m) => m.myRating);
       const maxRating = ratingPool.length ? Math.max(...ratingPool.map((m) => m.myRating)) : 0;
       const top = ratingPool.slice().sort((a, b) => b.myRating - a.myRating || (b.doubanRating ?? 0) - (a.doubanRating ?? 0) || (b.myComment || "").length - (a.myComment || "").length || (b.myDate || "").localeCompare(a.myDate || ""))[0];
-      if (top) addPick(top, maxRating >= 4 ? "年度高光" : "当年最高分", `${rateText(top)}` + (top.myComment ? ` · 写了 ${top.myComment.length} 字` : ""));
+      if (top) addPick(top, "这一年最高分", `${rateText(top)}` + (top.myComment ? ` · 写了 ${top.myComment.length} 字` : ""));
       addPick(ys[0], "最后一部", `${ys[0].myDate.slice(5).replace("-", ".")} · ${rateText(ys[0])}`);
       const longest = ys.filter((m) => m.myComment && m.myComment.length >= 12 && !used.has(m.id)).sort((a, b) => b.myComment.length - a.myComment.length)[0];
       if (longest) addPick(longest, "写得最长的一次", `${longest.myComment.length} 字 · ${rateText(longest)}`);
@@ -154,8 +154,8 @@ function computeChapters(movies) {
       if (divPool.length) addPick(divPool[0].m, "和豆瓣差得最远", `我 ${divPool[0].m.myRating}★ / 豆瓣 ${divPool[0].m.doubanRating}`);
     }
     const summary = count === 1
-      ? "这一年你只看了 1 部。"
-      : `这一年你看了 ${count} 部` + (prevCount ? (delta > 0 ? `，比去年多 ${delta} 部` : delta < 0 ? `，比去年少 ${-delta} 部` : "，和去年一样多") : "") + "。";
+      ? "这一年我只看了 1 部。"
+      : `这一年我看了 ${count} 部` + (prevCount ? (delta > 0 ? `，比去年多 ${delta} 部` : delta < 0 ? `，比去年少 ${-delta} 部` : "，和去年一样多") : "") + "。";
     const metaParts = [];
     if (peakMonth) metaParts.push(`${parseInt(peakMonth.month.slice(5, 7), 10)} 月最密（${peakMonth.count} 部）`);
     if (fiveStar) metaParts.push(`五星 ${fiveStar} 部`);
@@ -394,7 +394,7 @@ function buildHtml({ cssInline, appJs, dataJs, fontsCss, stats, note, movies, ge
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: "观影手记 · The Viewing Journal",
-    description: `一份私人的电影观看记录：${stats.total} 部电影，${stats.withComment} 条短评，${stats.dateRange.start} 至 ${stats.dateRange.end}。`,
+    description: "一份私人的观影记录：看过、评过、写过的都在这里。",
     numberOfItems: stats.total,
     itemListElement: movies.slice(0, 50).map((m, i) => ({ "@type": "ListItem", position: i + 1, name: m.title, url: m.url || undefined })),
   };
@@ -408,7 +408,7 @@ function buildHtml({ cssInline, appJs, dataJs, fontsCss, stats, note, movies, ge
     : `${stats.total} 部均带完整豆瓣资料`;
 
   const repl = {
-    "<!-- BUILD:TITLE_DESC -->": escapeHtml(`${stats.total} 部电影、${stats.withComment} 条短评的私人观影编年，以杂志编辑风呈现。数据来源：豆瓣电影。`),
+    "<!-- BUILD:TITLE_DESC -->": escapeHtml(`一份私人观影记录：${stats.total} 部电影、${stats.withComment} 条短评，从 ${startYear} 年记到 ${endYear} 年。数据来自豆瓣。`),
     "<!-- BUILD:DECK -->": escapeHtml(deck),
     "<!-- BUILD:MASTHEAD_META -->": mastheadMeta(stats, note),
     "<!-- BUILD:NOTE_BODY -->": escapeHtml(note.body),
@@ -492,7 +492,7 @@ function chapterStaticHtml(ch, byId) {
   <div class="picks">${picks}</div>
   <div class="year-calendar" id="yearCalendar">
     <div class="cal-head">
-      <div><h3>这一年的每一天</h3><p>点一天，翻到那天的观影。</p></div>
+      <div><h3>这一年的日历</h3><p>点一个日期，看看那天看了什么。</p></div>
       <span class="sr-only" id="calStatus" aria-live="polite"></span>
     </div>
     <div class="cal-body"><div class="cal-main" id="calMain"></div><div class="day-panel" id="dayPanel"></div></div>
@@ -527,27 +527,29 @@ function buildHtmlRedesign({ cssInline, appJs, dataJs, fontsCss, stats, movies, 
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: "观影手记 · The Viewing Journal",
-    description: `一份私人的电影观看记录：${stats.total} 部电影，${stats.withComment} 条短评，${stats.dateRange.start} 至 ${stats.dateRange.end}。`,
+    description: "一份私人的观影记录：看过、评过、写过的都在这里。",
     numberOfItems: stats.total,
     itemListElement: movies.slice(0, 50).map((m, i) => ({ "@type": "ListItem", position: i + 1, name: m.title, url: m.url || undefined })),
   };
   html = html.replace("<!-- BUILD:JSONLD -->", JSON.stringify(ld).replace(/</g, "\\u003c"));
 
-  const start = stats.dateRange.start ? stats.dateRange.start.slice(0, 7).replace("-", ".") : "—";
-  const end = stats.dateRange.end ? stats.dateRange.end.slice(0, 7).replace("-", ".") : "—";
-  const deck = `${stats.total} 部电影 · ${stats.withComment} 条短评 · 一本从 ${start} 翻到 ${end} 的观影手记。`;
   const startYear = stats.dateRange.start ? stats.dateRange.start.slice(0, 4) : "—";
   const endYear = stats.dateRange.end ? stats.dateRange.end.slice(0, 4) : "—";
-  const stamp = `数据截至 ${stats.dataThrough} · 生成于 ${generatedAt.slice(0, 10)} · ${stats.total} titles archived`;
+  const startMonth = stats.dateRange.start ? parseInt(stats.dateRange.start.slice(5, 7), 10) : null;
+  const endMonth = stats.dateRange.end ? parseInt(stats.dateRange.end.slice(5, 7), 10) : null;
+  const deck = startMonth && endMonth
+    ? `${stats.total} 部电影，${stats.withComment} 条短评。从 ${startYear} 年 ${startMonth} 月，记到 ${endYear} 年 ${endMonth} 月。`
+    : `${stats.total} 部电影，${stats.withComment} 条短评。`;
+  const stamp = `记到 ${stats.dataThrough} · 页面更新于 ${generatedAt.slice(0, 10).replace(/-/g, ".")}`;
   const coverage = stats.missingDetail > 0
-    ? `${stats.withDetail} 部带完整豆瓣资料，${stats.missingDetail} 部资料暂缺（仍按看过与评分计入）`
-    : `${stats.total} 部均带完整豆瓣资料`;
+    ? `${stats.withDetail} 部有完整的豆瓣资料，另外 ${stats.missingDetail} 部当时没取到资料，仍算在片单里。`
+    : `${stats.total} 部都有完整的豆瓣资料。`;
   const chapters = stats.chapters || [];
 
   const repl = {
-    "<!-- BUILD:TITLE_DESC -->": escapeHtml(`${stats.total} 部电影、${stats.withComment} 条短评的私人观影编年，以杂志编辑风呈现。数据来源：豆瓣电影。`),
+    "<!-- BUILD:TITLE_DESC -->": escapeHtml(`一份私人观影记录：${stats.total} 部电影、${stats.withComment} 条短评，从 ${startYear} 年记到 ${endYear} 年。数据来自豆瓣。`),
     "<!-- BUILD:DECK -->": escapeHtml(deck),
-    "<!-- BUILD:COVER_META -->": `<span><b>${stats.total}</b> 部电影</span><span><b>${stats.withComment}</b> 条短评</span><span><b>${startYear}—${endYear}</b></span><span>数据截至 <b>${escapeHtml(stats.dataThrough)}</b></span>`,
+    "<!-- BUILD:COVER_META -->": `<span><b>${stats.total}</b> 部电影</span><span><b>${stats.withComment}</b> 条短评</span><span><b>${startYear}—${endYear}</b></span><span>记到 <b>${escapeHtml(stats.dataThrough)}</b></span>`,
     "<!-- BUILD:COVER_LATEST -->": coverLatestHtml(stats, byId),
     "<!-- BUILD:YEAR_RAIL -->": yearRailHtml(chapters),
     "<!-- BUILD:CHAPTER -->": chapters[0] ? chapterStaticHtml(chapters[0], byId) : "",
@@ -587,7 +589,7 @@ function main() {
   if (existsSync(join(SITE_DIR, "fonts"))) cpSync(join(SITE_DIR, "fonts"), join(DIST_DIR, "fonts"), { recursive: true });
 
   // 静态资源：分享图 / favicon
-  for (const f of ["og.png", "favicon.svg"]) {
+  for (const f of ["og.png", "favicon.svg", "_headers"]) {
     if (existsSync(join(SITE_DIR, f))) cpSync(join(SITE_DIR, f), join(DIST_DIR, f));
   }
 

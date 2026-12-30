@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#faf8f4" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="观影手记 · The Viewing Journal" />
-<meta property="og:description" content="一份私人的电影观看记录，以杂志编辑风呈现。数据来源：豆瓣电影。" />
+<meta property="og:description" content="一份私人的观影记录：看过、评过、写过的都在这里。数据来自豆瓣。" />
 <meta property="og:locale" content="zh_CN" />
 <!-- BUILD:OG -->
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -54,12 +54,12 @@
       <div class="cover-main">
         <p class="kicker">A Personal Cinema Ledger</p>
         <h1 class="cover-title">观影<span class="accent">手记</span></h1>
-        <p class="cover-sub">The Viewing Journal — 一份与电影共度的私人编年</p>
+        <p class="cover-sub"><span class="cover-sub-en">The Viewing Journal</span> — 我的观影记录。</p>
         <p class="cover-deck" id="coverDeck"><!-- BUILD:DECK --></p>
         <div class="cover-meta" id="coverMeta"><!-- BUILD:COVER_META --></div>
         <div class="cover-actions">
           <button class="btn btn-ghost" id="coverRandom" type="button">随机翻开一部</button>
-          <button class="link-btn" id="coverSearch" type="button">搜片名、导演或你写过的字...</button>
+          <button class="link-btn" id="coverSearch" type="button">搜片名、导演，或我写过的一句话…</button>
         </div>
       </div>
       <div class="cover-latest" id="coverLatest"><!-- BUILD:COVER_LATEST --></div>
@@ -77,13 +77,13 @@
 <section class="view" id="archiveView" role="tabpanel" aria-labelledby="tab-archive" hidden>
   <div class="container view-head">
     <p class="kicker">Archive · 片库</p>
-    <h2>1907 部，直接搜。</h2>
-    <p class="desc">搜片名、导演、演员，也搜你写过的字。筛选条件可单独撤下，链接可以直接分享。</p>
+    <h2>1907 部都在这里</h2>
+    <p class="desc">搜片名、导演、演员，也可以搜我写过的句子。年份、评分、类型、国家，都可以慢慢筛。</p>
   </div>
   <div class="container archive-shell">
     <div class="archive-search-row">
       <div class="archive-search">
-        <input type="search" id="f-search" placeholder="搜片名、导演、演员，或你写过的字..." aria-label="搜索片库" autocomplete="off" aria-controls="f-suggest" aria-autocomplete="list" aria-expanded="false" />
+        <input type="search" id="f-search" placeholder="搜片名、导演，或一句短评…" aria-label="搜索片库" autocomplete="off" aria-controls="f-suggest" aria-autocomplete="list" aria-expanded="false" />
         <ul class="suggest" id="f-suggest" role="listbox" aria-label="搜索建议" hidden></ul>
       </div>
       <button class="ctrl-btn" id="f-reset" type="button">重置筛选</button>
@@ -95,7 +95,7 @@
       <div class="control"><label>我的评分</label><div class="chip" id="f-rating"></div></div>
       <div class="control"><label>类型</label><div class="chip" id="f-genre"></div></div>
       <div class="control"><label>国家/地区</label><div class="chip" id="f-country"></div></div>
-      <div class="control"><label>排列</label><div class="chip" id="f-sort"></div></div>
+      <div class="control"><label>排序</label><div class="chip" id="f-sort"></div></div>
     </div>
     <div class="collection-status archive-status">
       <span class="collection-count" id="archiveCount" aria-live="polite"></span>
@@ -112,14 +112,14 @@
 <section class="view" id="tasteView" role="tabpanel" aria-labelledby="tab-taste" hidden>
   <div class="container view-head">
     <p class="kicker">Taste · 口味</p>
-    <h2>数字里的你。</h2>
-    <p class="desc">只回答三个问题：你和豆瓣哪里意见不同、你的口味由什么构成、这些年你变了没有。</p>
+    <h2>我的口味</h2>
+    <p class="desc">和豆瓣哪里合不来，平时爱看什么，这些年又变了多少。</p>
   </div>
   <div class="container taste-shell">
     <section class="taste-module" id="tasteDivergence">
       <div class="module-head">
-        <div><p class="kicker">01 · Divergence</p><h3>你和豆瓣差得最远的地方</h3></div>
-        <p class="module-desc">只列出分歧最大的少数几部，其余全量不再用上千个气泡互相遮住。</p>
+        <div><p class="kicker">01 · Divergence</p><h3>我和豆瓣差得最远的地方</h3></div>
+        <p class="module-desc">这些片子，我和豆瓣的看法最不一样。</p>
       </div>
       <p class="taste-insight" id="divergenceInsight"></p>
       <div class="diverge-chart" id="divergenceChart"></div>
@@ -128,8 +128,8 @@
 
     <section class="taste-module" id="tasteComposition">
       <div class="module-head">
-        <div><p class="kicker">02 · Composition</p><h3>你的口味由什么构成</h3></div>
-        <p class="module-desc">一个可切换的构成图代替原来的一排图表。点任意一条，直接查看对应片单。</p>
+        <div><p class="kicker">02 · Composition</p><h3>我平时都看些什么</h3></div>
+        <p class="module-desc">按类型、国家、年代、导演、演员分开看。每条都能点，点进去就是对应的片子。</p>
       </div>
       <div class="seg" id="compTabs" role="tablist" aria-label="构成维度">
         <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-comp="genre">类型</button>
@@ -144,8 +144,8 @@
 
     <section class="taste-module" id="tasteTime">
       <div class="module-head">
-        <div><p class="kicker">03 · Time</p><h3>这些年你变了没有</h3></div>
-        <p class="module-desc">柱是每年观影量，折线是年均私人评分；年评分不足 5 部的年份只画空心点。点柱子可以翻到那一年。</p>
+        <div><p class="kicker">03 · Time</p><h3>这些年我变了没有</h3></div>
+        <p class="module-desc">柱子是每年看了多少部，折线是当年的平均评分。一年里评过分的不到五部，就只点一个空心点，不连成线。点柱子能翻回那一年。</p>
       </div>
       <div class="chart-wrap reveal" id="timeWrap"><svg id="timeChart" role="img" aria-label="每年观影量与年均私人评分趋势图"></svg></div>
       <div class="time-jumps" id="timeJumps"></div>
@@ -158,7 +158,7 @@
   <div class="container">
     <div class="orn film-strip" aria-hidden="true"></div>
     <p class="colophon-title">观影手记 · The Viewing Journal</p>
-    <p>数据来源：豆瓣电影 · 由静态站点呈现。</p>
+    <p>数据来自豆瓣电影。</p>
     <p class="coverage" id="colophonCoverage"><!-- BUILD:COVERAGE --></p>
     <p class="stamp" id="colophonStamp"><!-- BUILD:STAMP --></p>
     <button class="back-top" id="backTop" type="button">回到刊头 <span aria-hidden="true">↑</span></button>
@@ -166,7 +166,7 @@
 </footer>
 
 <noscript>
-  <div class="noscript-note">图表、筛选与影片抽屉需要 JavaScript 才能展开；刊头、最新影片与 2026 年章节的编辑内容已静态写入页面。</div>
+  <div class="noscript-note">日历、筛选和影片详情需要开启 JavaScript；封面、最近看过和 2026 年这一章仍然可以直接读。</div>
 </noscript>
 
 <div class="scroll-progress" aria-hidden="true"><div class="scroll-progress-bar" id="scrollProgress"></div></div>
@@ -181,11 +181,11 @@
   <div class="palette-panel">
     <div class="palette-input-wrap">
       <span class="palette-icon" aria-hidden="true">⌕</span>
-      <input type="text" id="paletteInput" placeholder="搜片名、导演、演员，或你写过的字..." autocomplete="off" spellcheck="false" aria-label="搜索全档" aria-controls="paletteResults" role="combobox" aria-expanded="false" />
+      <input type="text" id="paletteInput" placeholder="搜片名、导演，或我写过的一句话…" autocomplete="off" spellcheck="false" aria-label="搜索全档" aria-controls="paletteResults" role="combobox" aria-expanded="false" />
       <kbd>Esc</kbd>
     </div>
     <ul class="palette-results" id="paletteResults" role="listbox" aria-label="搜索结果"></ul>
-    <div class="palette-hint">↑↓ 选择 · Enter 打开影片 · Esc 关闭</div>
+    <div class="palette-hint">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
   </div>
 </dialog>
 

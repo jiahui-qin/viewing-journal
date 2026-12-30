@@ -180,7 +180,7 @@
         ${side ? '<div class="picks-side">' + side + "</div>" : ""}
       </div>
       <div class="year-calendar" id="yearCalendar">
-        <div class="cal-head"><div><h3>这一年的每一天</h3><p>点一天，翻到那天的观影。</p></div><span class="sr-only" id="calStatus" aria-live="polite"></span></div>
+        <div class="cal-head"><div><h3>这一年的日历</h3><p>点一个日期，看看那天看了什么。</p></div><span class="sr-only" id="calStatus" aria-live="polite"></span></div>
         <div class="cal-body"><div class="cal-main" id="calMain"></div><div class="day-panel" id="dayPanel"></div></div>
       </div>
       <div class="chapter-foot"><button class="more-link" type="button" id="viewAllYear" data-year="${ch.year}">查看 ${ch.year} 全部 ${ch.count} 部 <span aria-hidden="true">→</span></button></div>`;
@@ -228,7 +228,7 @@
       <div class="cal-toolbar"><button class="cal-nav" type="button" data-cal-nav="-1" aria-label="上个月"${calMonth <= 1 ? " disabled" : ""}>←</button><span>${year} 年 ${calMonth} 月</span><button class="cal-nav" type="button" data-cal-nav="1" aria-label="下个月"${calMonth >= 12 ? " disabled" : ""}>→</button></div>
       <div class="cal-weekhead" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
       <div class="cal-grid" role="group" aria-label="${year} 年 ${calMonth} 月日历">${cells}</div>
-      <div class="cal-legend" aria-hidden="true"><span>少</span><i style="background:#e6c14a"></i><i style="background:#d8842a"></i><i style="background:#b8521a"></i><i style="background:#8a2e15"></i><span>多</span><span>· 点一天，翻到当天片单</span></div>`;
+      <div class="cal-legend" aria-hidden="true"><span>少</span><i style="background:#e6c14a"></i><i style="background:#d8842a"></i><i style="background:#b8521a"></i><i style="background:#8a2e15"></i><span>多</span><span>· 点日期看片单</span></div>`;
     renderDayPanel();
   }
   function dayFilms(date) {
@@ -243,7 +243,7 @@
     const prevOK = ds > ch.year + "-01-01", nextOK = ds < maxDay;
     const listHtml = films.length
       ? '<ul class="day-films">' + films.map((m) => `<li><button class="day-film" type="button" data-open-film="${escapeHtml(m.id)}" aria-label="打开《${escapeHtml(m.title)}》"><span class="day-poster">${posterHTML(m.poster, m.title)}</span><span class="day-film-body"><span class="day-film-title">${escapeHtml(m.title)}</span><span class="day-film-meta">${m.myRating ? stars(m.myRating) : "看过，未打分"}${m.doubanRating != null ? " · 豆瓣 " + m.doubanRating : ""}${m.year ? " · " + escapeHtml(m.year) : ""}</span>${m.myComment ? `<span class="day-film-quote">“${escapeHtml(m.myComment)}”</span>` : ""}</span></button></li>`).join("") + "</ul>"
-      : '<p class="day-empty">这一天没有观影。</p>';
+      : '<p class="day-empty">这天没有观影记录。</p>';
     panel.innerHTML = `<div class="day-panel-head"><span class="day-date">${d.m} 月 ${d.d} 日</span><span class="day-count">${films.length ? films.length + " 部" : "没有观影"}</span></div>
       <div class="day-nav"><button type="button" data-day-step="-1"${prevOK ? "" : " disabled"} aria-label="前一天">← 前一天</button><button type="button" data-day-step="1"${nextOK ? "" : " disabled"} aria-label="后一天">后一天 →</button></div>
       ${listHtml}`;
@@ -374,7 +374,7 @@
     chipDropdown($("#f-sort"), [
       ["date-desc", "最新观看"], ["date-asc", "最早观看"], ["rating-desc", "我的评分 高→低"], ["rating-asc", "我的评分 低→高"],
       ["douban-desc", "豆瓣评分 高→低"], ["year-desc", "上映年份 新→旧"],
-    ], { defaultValue: "date-desc", ariaName: "排列" });
+    ], { defaultValue: "date-desc", ariaName: "排序" });
     ARCHIVE_CHIPS.forEach((id) => $(id)?.addEventListener("change", () => applyArchiveFilters({ resetVisible: true })));
     archiveInitialized = true;
   }
@@ -453,7 +453,7 @@
     const base = filtered.length === MOVIES.length ? `共 <b>${MOVIES.length}</b> 部` : `命中 <b>${filtered.length}</b> / 共 ${MOVIES.length} 部`;
     if (wrap) wrap.hidden = true;
     if (!filtered.length) {
-      root.innerHTML = '<div class="empty-state">没有找到符合条件的电影。<br /><button class="ctrl-btn" type="button" data-reset-archive>清除全部筛选</button></div>';
+      root.innerHTML = '<div class="empty-state">没有找到符合条件的片子。<br /><button class="ctrl-btn" type="button" data-reset-archive>清除全部筛选</button></div>';
       if (count) count.innerHTML = "命中 <b>0</b> 部";
       return;
     }
@@ -482,7 +482,7 @@
     if (g) items.push(["genre", g]);
     if (c) items.push(["country", c]);
     if (rawQ) items.push(["q", "搜索「" + rawQ + "」"]);
-    if (sort !== "date-desc") items.push(["sort", "排列：" + ($("#f-sort .chip-label")?.textContent || sort)]);
+    if (sort !== "date-desc") items.push(["sort", "排序：" + ($("#f-sort .chip-label")?.textContent || sort)]);
     box.innerHTML = items.length
       ? '<span class="active-label">当前：</span>' + items.map(([key, label]) => `<button class="pill" type="button" data-clear="${key}" aria-label="移除筛选：${escapeHtml(label)}"><span>${escapeHtml(label)}</span><span class="pill-x" aria-hidden="true">×</span></button>`).join("")
       : "";
@@ -573,7 +573,7 @@
       } else if (e.key === "Enter") {
         if (!box.hidden && suggestIdx >= 0) {
           const li = $$("li[data-film-id]", box)[suggestIdx];
-          if (li) { e.preventDefault(); const m = MOVIE_BY_ID.get(li.dataset.filmId); hideSuggest(); if (m) openFilmById(m.id, filtered.includes(m) ? filtered : ALL_BY_DATE, filtered.includes(m) ? "片库筛选结果" : "全部档案"); }
+          if (li) { e.preventDefault(); const m = MOVIE_BY_ID.get(li.dataset.filmId); hideSuggest(); if (m) openFilmById(m.id, filtered.includes(m) ? filtered : ALL_BY_DATE, filtered.includes(m) ? "片库结果" : "全部档案"); }
         } else { hideSuggest(); applyArchiveFilters({ resetVisible: true }); }
       }
     });
@@ -589,7 +589,7 @@
     paletteIndex = -1;
     input.removeAttribute("aria-activedescendant");
     if (!q) {
-      list.innerHTML = '<li class="palette-empty">输入片名、导演、演员，或你写过的一个词。</li>';
+      list.innerHTML = '<li class="palette-empty">输入片名、导演，或者我写过的一句话。</li>';
       input.setAttribute("aria-expanded", "false");
       return;
     }
@@ -692,11 +692,11 @@
       const dir = (m.directors || [])[0], genre = (m.genres || [])[0];
       if (dir) {
         const n = MOVIES.filter((x) => (x.directors || []).includes(dir)).length;
-        related.push(`<button class="related-link" type="button" data-related-kind="query" data-related-value="${escapeHtml(dir)}">同导演 · ${escapeHtml(dir)} 的 ${n} 部 →</button>`);
+        related.push(`<button class="related-link" type="button" data-related-kind="query" data-related-value="${escapeHtml(dir)}">${escapeHtml(dir)} 的其他作品 · ${n} 部 →</button>`);
       }
       if (genre) {
         const n = MOVIES.filter((x) => (x.genres || []).includes(genre)).length;
-        related.push(`<button class="related-link" type="button" data-related-kind="genre" data-related-value="${escapeHtml(genre)}">同类型 · ${escapeHtml(genre)} 的 ${n} 部 →</button>`);
+        related.push(`<button class="related-link" type="button" data-related-kind="genre" data-related-value="${escapeHtml(genre)}">${escapeHtml(genre)}类型 · 共 ${n} 部 →</button>`);
       }
       if (related.length) facts += `<div class="drawer-related">${related.join("")}</div>`;
     }
@@ -812,7 +812,7 @@
       const d = parseDate(selectedDate);
       scope = d.m + " 月 " + d.d + " 日的片单";
     } else if (btn.closest("#archiveGrid")) {
-      list = filtered; scope = "片库筛选结果";
+      list = filtered; scope = "片库结果";
     } else if (btn.closest("#divergenceChart")) {
       list = divergenceMovies(); scope = "和豆瓣的分歧";
     }
@@ -850,11 +850,10 @@
     const insight = $("#divergenceInsight"), chart = $("#divergenceChart");
     const t = (STATS.treasures || [])[0], o = (STATS.overhyped || [])[0];
     if (insight) {
-      let text = "";
-      if (t) text += `你对《${t.title}》这类片子比豆瓣宽容（你 ${t.mine}★ / 豆瓣 ${t.douban}）`;
-      if (t && o) text += "；";
-      if (o) text += `对《${o.title}》则更苛刻（你 ${o.mine}★ / 豆瓣 ${o.douban}）`;
-      insight.textContent = text + "。下面只列分歧最大的各 6 部。";
+      const parts = [];
+      if (t) parts.push(`豆瓣 ${t.douban} 分的《${t.title}》，我给了 ${t.mine}★`);
+      if (o) parts.push(`豆瓣 ${o.douban} 分的《${o.title}》，我只给了 ${o.mine}★`);
+      insight.textContent = parts.length ? parts.join("；") + "。" : "";
     }
     if (chart) {
       const items = [
@@ -868,7 +867,7 @@
         return `<button class="div-row" type="button" data-open-film="${escapeHtml(it.id)}" aria-label="打开《${escapeHtml(it.title)}》，我 ${it.mine} 星，豆瓣 ${it.douban}"><span class="div-title">${escapeHtml(it.title)}${it.year ? `<em>${escapeHtml(it.year)}</em>` : ""}</span><span class="div-track"><i class="div-bar ${it.dir === "plus" ? "plus" : "minus"}" style="width:${pct}%"></i></span><span class="div-meta"><b>我 ${it.mine}★</b> · 豆瓣 ${it.douban}</span></button>`;
       }).join("");
       const note = $("#divergenceNote");
-      if (note) note.textContent = `金色向右 = 你比豆瓣宽容；暗红向左 = 你比豆瓣苛刻。前 6 部为“独爱宝藏”（豆瓣评分人数 ≥ 1000），后 6 部为“大众力捧，我独无感”（豆瓣评分人数 ≥ 10000）。基于双方都有分的 ${scored} 部样本；未评分与资料暂缺的影片不计入。`;
+      if (note) note.textContent = `向右的金色，是我比豆瓣打得高；向左的暗红，是我比豆瓣打得低。前六部豆瓣评分人数都过千，后六部都过万。两边都打过分的 ${scored} 部才算进来，没打分和缺资料的没算。`;
     }
   }
 
@@ -880,11 +879,11 @@
       const restCount = rest.reduce((s, x) => s + x.count, 0);
       return { items: top, other: rest.length ? { count: restCount, label: otherLabel(rest.length) } : null, note };
     };
-    if (kind === "genre") return withOther(STATS.genreCounts || [], (g) => ({ name: g.name, count: g.count, avg: g.avgMy, action: { kind: "genre", value: g.name } }), "单部影片可属于多个类型，合计人次大于 1907；展示前 8 项 + 其他。", (n) => `其他 ${n} 类`);
-    if (kind === "country") return withOther(STATS.countryCounts || [], (c) => ({ name: c.name, count: c.count, avg: null, action: { kind: "country", value: c.name } }), "单部影片可属于多个国家/地区，合计人次大于 1907；展示前 8 项 + 其他。", (n) => `其他 ${n} 个国家/地区`);
-    if (kind === "decade") return { items: (STATS.decadeDist || []).slice().sort((a, b) => b.decade - a.decade).map((d) => ({ name: d.decade + "s", count: d.count, avg: null, action: { kind: "decade", value: String(d.decade) } })), other: null, note: "按上映年代分桶；缺少上映年份资料的影片不计入。" };
-    if (kind === "director") return { items: (STATS.topDirectors || []).map((d) => ({ name: d.name, count: d.count, avg: d.avgMy, action: { kind: "query", value: d.name } })), other: null, note: "只看过 ≥ 3 部的导演，展示前 12 位；点名字查看其全部作品。" };
-    return { items: (STATS.topActors || []).map((d) => ({ name: d.name, count: d.count, avg: d.avgMy, action: { kind: "query", value: d.name } })), other: null, note: "只看过 ≥ 5 部的演员，展示前 12 位；点名字查看其全部作品。" };
+    if (kind === "genre") return withOther(STATS.genreCounts || [], (g) => ({ name: g.name, count: g.count, avg: g.avgMy, action: { kind: "genre", value: g.name } }), "一部片子可以同时属于好几个类型，所以加起来会超过 1907 部。这里只列前八，其余放进“其他”。", (n) => `其他 ${n} 类`);
+    if (kind === "country") return withOther(STATS.countryCounts || [], (c) => ({ name: c.name, count: c.count, avg: null, action: { kind: "country", value: c.name } }), "一部片子可以同时属于好几个国家或地区，加起来会超过 1907 部。这里只列前八，其余放进“其他”。", (n) => `其他 ${n} 个国家/地区`);
+    if (kind === "decade") return { items: (STATS.decadeDist || []).slice().sort((a, b) => b.decade - a.decade).map((d) => ({ name: d.decade + "s", count: d.count, avg: null, action: { kind: "decade", value: String(d.decade) } })), other: null, note: "按上映年代分组。没写上映年份的片子不在里面。" };
+    if (kind === "director") return { items: (STATS.topDirectors || []).map((d) => ({ name: d.name, count: d.count, avg: d.avgMy, action: { kind: "query", value: d.name } })), other: null, note: "这里只列看过至少 3 部的导演，最多十二位。点名字能翻出他的全部作品。" };
+    return { items: (STATS.topActors || []).map((d) => ({ name: d.name, count: d.count, avg: d.avgMy, action: { kind: "query", value: d.name } })), other: null, note: "这里只列看过至少 5 部的演员，最多十二位。点名字能翻出他的全部作品。" };
   }
   function syncCompTabs() {
     $$(".seg-btn").forEach((b) => { const on = b.dataset.comp === compKind; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
@@ -940,8 +939,8 @@
       svg.appendChild(el("text", { x: cx(i), y: padT + ih + 20, "text-anchor": "middle", "font-size": 10.5, fill: "var(--ink-soft)", "font-family": "var(--serif)" }, String(d.year)));
       const hit = el("rect", { x: padL + band * i, y: padT, width: band, height: ih, fill: "transparent" });
       hit.style.cursor = "pointer";
-      const avgTxt = d.avgMy == null ? "—" : drawable(d) ? `<b>${d.avgMy.toFixed(2)}★</b>` : `<b>${d.avgMy.toFixed(2)}★</b>（仅 ${d.rated} 部，样本不足未连入折线）`;
-      const tipHtml = `<b>${d.year}</b><br>观影 ${d.count} 部 · 已评 ${d.rated} 部<br>年均私人评分 ${avgTxt}<br><span style="opacity:.75">点击翻到这一年</span>`;
+      const avgTxt = d.avgMy == null ? "—" : drawable(d) ? `<b>${d.avgMy.toFixed(2)}★</b>` : `<b>${d.avgMy.toFixed(2)}★</b>（仅 ${d.rated} 部，没连进折线）`;
+      const tipHtml = `<b>${d.year}</b><br>这一年看了 ${d.count} 部，打过分的 ${d.rated} 部<br>平均 ${avgTxt}<br><span style="opacity:.75">点柱子翻到这一年</span>`;
       hit.addEventListener("mouseenter", (e) => showTip(tipHtml, e.clientX, e.clientY));
       hit.addEventListener("mousemove", (e) => showTip(tipHtml, e.clientX, e.clientY));
       hit.addEventListener("mouseleave", hideTip);
@@ -1174,7 +1173,7 @@
       if (!li) return;
       const m = MOVIE_BY_ID.get(li.dataset.filmId);
       hideSuggest();
-      if (m) openFilmById(m.id, filtered.includes(m) ? filtered : ALL_BY_DATE, filtered.includes(m) ? "片库筛选结果" : "全部档案");
+      if (m) openFilmById(m.id, filtered.includes(m) ? filtered : ALL_BY_DATE, filtered.includes(m) ? "片库结果" : "全部档案");
     });
 
     initPalette();
