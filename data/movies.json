@@ -1,8 +1,8 @@
 {
   "meta": {
     "user_id": "62818720",
-    "total_seen": 1898,
-    "last_crawl_at": "2026-12-16T02:02:20.306Z",
+    "total_seen": 1907,
+    "last_crawl_at": "2026-12-30T03:17:59.838Z",
     "crawl_mode": "incremental"
   },
   "movies": [
@@ -120575,7 +120575,7 @@
       "my_rating": 3,
       "my_date": "2026-11-14",
       "my_comment": "无聊又小气",
-      "my_comment_useful": 1,
+      "my_comment_useful": 2,
       "poster": "posters/35725861.jpg",
       "detail": null
     },
@@ -121275,6 +121275,579 @@
       "my_comment_useful": null,
       "poster": "posters/36885610.jpg",
       "detail": null
+    },
+    {
+      "subject_id": "37097143",
+      "title": "画廊主",
+      "alt_title": "The Gallerist",
+      "url": "https://movie.douban.com/subject/37097143/",
+      "poster_url": "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2938192584.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-29",
+      "my_comment": "赏心悦目",
+      "my_comment_useful": null,
+      "poster": "posters/37097143.jpg",
+      "detail": {
+        "title": "画廊主 The Gallerist",
+        "year": "2026",
+        "douban_rating": 6.7,
+        "rating_count": 3671,
+        "directors": [
+          "阎羽茜"
+        ],
+        "writers": [
+          "詹姆斯·佩德森",
+          "阎羽茜"
+        ],
+        "actors": [
+          "娜塔莉·波特曼",
+          "詹娜·奥尔特加",
+          "凯瑟琳·泽塔-琼斯",
+          "达明·乔伊·伦道夫",
+          "扎克·加利凡纳基斯",
+          "丹尼尔·布鲁赫",
+          "斯特林·K·布朗",
+          "优素福·凯尔科尔",
+          "查莉XCX",
+          "露西·弗莱明",
+          "基亚兰·克雷斯韦尔",
+          "莱克西·贝克",
+          "宝琳·查拉梅",
+          "道格·兰德",
+          "穆恩·戴莉"
+        ],
+        "genres": [
+          "喜剧",
+          "惊悚",
+          "犯罪"
+        ],
+        "countries": [
+          "美国",
+          "法国"
+        ],
+        "languages": [
+          "英语"
+        ],
+        "release_dates": [
+          "2026-01-24(圣丹斯电影节)",
+          "2026-12-04(美国)"
+        ],
+        "runtime": "89分钟",
+        "aka": [],
+        "imdb": "tt34382912"
+      }
+    },
+    {
+      "subject_id": "37154591",
+      "title": "泥面人",
+      "alt_title": "Clayface",
+      "url": "https://movie.douban.com/subject/37154591/",
+      "poster_url": "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p2937582871.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-27",
+      "my_comment": "非常 happy",
+      "my_comment_useful": null,
+      "poster": "posters/37154591.jpg",
+      "detail": {
+        "title": "泥面人 Clayface",
+        "year": "2026",
+        "douban_rating": 7.5,
+        "rating_count": 134978,
+        "directors": [
+          "詹姆斯·瓦特金斯"
+        ],
+        "writers": [
+          "迈克·弗拉纳根",
+          "侯赛因·阿米尼"
+        ],
+        "actors": [
+          "汤姆·里斯·哈里斯",
+          "娜奥米·阿基",
+          "大卫·丹席克",
+          "麦克思·明格拉",
+          "埃迪·马森",
+          "南希·卡罗尔",
+          "威尔·柯班",
+          "乔舒亚·詹姆斯",
+          "克里·约翰逊",
+          "乔安娜·里贝罗",
+          "罗伯·布莱顿",
+          "亚伦·保尔",
+          "杰克·库兰",
+          "利亚姆·劳-费尔南德斯",
+          "克里斯·罗杰斯",
+          "安娜·弗兰科利尼",
+          "林肯·康威",
+          "弗洛里安·克莱尔",
+          "福德·辛博",
+          "提姆·法拉第",
+          "蕾安娜·布鲁"
+        ],
+        "genres": [
+          "科幻",
+          "惊悚",
+          "恐怖",
+          "犯罪"
+        ],
+        "countries": [
+          "美国"
+        ],
+        "languages": [
+          "英语"
+        ],
+        "release_dates": [
+          "2026-11-27(中国大陆)",
+          "2026-10-22(澳大利亚)",
+          "2026-10-23(美国)"
+        ],
+        "runtime": "107分钟(中国大陆) / 108分钟",
+        "aka": [
+          "泥脸"
+        ],
+        "imdb": "tt34890576"
+      }
+    },
+    {
+      "subject_id": "37296243",
+      "title": "克里夫·布斯的惊险再冒险",
+      "alt_title": "The Further Mis-Adventures of Cliff Booth",
+      "url": "https://movie.douban.com/subject/37296243/",
+      "poster_url": "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2937172632.webp",
+      "my_rating": 5,
+      "my_date": "2026-12-26",
+      "my_comment": "这人能处，太对味啦",
+      "my_comment_useful": null,
+      "poster": "posters/37296243.jpg",
+      "detail": {
+        "title": "克里夫·布斯的惊险再冒险 The Further Mis-Adventures of Cliff Booth",
+        "year": "2026",
+        "douban_rating": 7.9,
+        "rating_count": 11966,
+        "directors": [
+          "大卫·芬奇"
+        ],
+        "writers": [
+          "昆汀·塔伦蒂诺"
+        ],
+        "actors": [
+          "布拉德·皮特",
+          "伊丽莎白·德比齐",
+          "斯科特·凯恩",
+          "卡拉·古奇诺",
+          "叶海亚·阿卜杜勒-迈丁",
+          "彼得·威勒",
+          "马特·格鲁弗",
+          "J·B·塔德纳",
+          "柯瑞·福格尔玛尼斯",
+          "卡伦·卡拉古利安",
+          "蒂莫西·奥利芬特",
+          "霍特·麦克卡兰尼",
+          "艾米丽·阿琳·林德",
+          "乔比·詹姆斯",
+          "约翰·李·艾姆斯",
+          "巴里·里维斯顿",
+          "汉娜·克莉丝汀·谢特勒",
+          "劳伦·格莱齐尔",
+          "保罗·卡拉夫特斯",
+          "凯尔·布腾霍夫",
+          "Acacia Fisher"
+        ],
+        "genres": [
+          "剧情",
+          "喜剧",
+          "惊悚",
+          "犯罪"
+        ],
+        "countries": [
+          "美国"
+        ],
+        "languages": [
+          "英语"
+        ],
+        "release_dates": [
+          "2026-11-25(美国)",
+          "2026-12-23(美国网络)"
+        ],
+        "runtime": "140分钟",
+        "aka": [
+          "后来，有个奇里夫(港)",
+          "后来，有个克里夫(台)",
+          "克里夫·布斯继续冒险",
+          "克里夫·布兹历险记",
+          "好莱坞往事2",
+          "克利夫·布斯的持续冒险",
+          "The Adventures of Cliff Booth",
+          "Once Upon A Time...In Hollywood 2",
+          "The Continuing Adventures of Cliff Booth"
+        ],
+        "imdb": "tt36408401"
+      }
+    },
+    {
+      "subject_id": "36318704",
+      "title": "坠落2：死点",
+      "alt_title": "Fall 2: Deadpoint",
+      "url": "https://movie.douban.com/subject/36318704/",
+      "poster_url": "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2935283013.webp",
+      "my_rating": 3,
+      "my_date": "2026-12-25",
+      "my_comment": "有点点平淡",
+      "my_comment_useful": null,
+      "poster": "posters/36318704.jpg",
+      "detail": {
+        "title": "坠落2：死点 Fall 2: Deadpoint",
+        "year": "2026",
+        "douban_rating": 5.1,
+        "rating_count": 31769,
+        "directors": [
+          "迈克尔·斯派瑞",
+          "彼得·斯派瑞"
+        ],
+        "writers": [
+          "乔纳森·弗兰克",
+          "斯科特·曼"
+        ],
+        "actors": [
+          "哈丽特·斯莱特",
+          "阿塞玛·托马斯",
+          "汤姆·布里特尼",
+          "维吉尼亚·加德纳",
+          "格雷斯·卡罗琳·柯里",
+          "萨哈贾克·波斯安吉特",
+          "乔丹·科尔曼",
+          "埃纳尔·哈拉尔松",
+          "朱朱·布伦纳",
+          "伊薇·曼",
+          "亚历山德拉·巴特利特",
+          "亚当·罗斯",
+          "安德烈·卡苏什金"
+        ],
+        "genres": [
+          "惊悚",
+          "冒险"
+        ],
+        "countries": [
+          "美国",
+          "英国"
+        ],
+        "languages": [
+          "英语"
+        ],
+        "release_dates": [
+          "2026-09-04(中国大陆)",
+          "2026-09-02(美国)",
+          "2026-09-09(英国)"
+        ],
+        "runtime": "98分钟",
+        "aka": [
+          "命悬3000呎(港)",
+          "坠2(台)",
+          "坠落2",
+          "坠落2：定点动作",
+          "绝命天险2",
+          "Fall 2"
+        ],
+        "imdb": "tt31192372"
+      }
+    },
+    {
+      "subject_id": "37363852",
+      "title": "入夜不再",
+      "alt_title": "Never After Dark",
+      "url": "https://movie.douban.com/subject/37363852/",
+      "poster_url": "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2935125534.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-24",
+      "my_comment": "还挺清新的",
+      "my_comment_useful": null,
+      "poster": "posters/37363852.jpg",
+      "detail": {
+        "title": "入夜不再 Never After Dark",
+        "year": "2026",
+        "douban_rating": 6.5,
+        "rating_count": 5855,
+        "directors": [
+          "戴夫·博伊尔"
+        ],
+        "writers": [
+          "戴夫·博伊尔"
+        ],
+        "actors": [
+          "穗志萌香",
+          "稻垣来泉",
+          "贺来贤人",
+          "吉冈睦雄",
+          "正名仆藏",
+          "木村多江"
+        ],
+        "genres": [
+          "惊悚",
+          "恐怖",
+          "奇幻"
+        ],
+        "countries": [
+          "日本"
+        ],
+        "languages": [
+          "日语"
+        ],
+        "release_dates": [
+          "2026-03-13(西南偏南电影节)",
+          "2026-06-05(日本)"
+        ],
+        "runtime": "105分钟",
+        "aka": [
+          "永夜魔障",
+          "ネバーアフターダーク"
+        ],
+        "imdb": "tt38589433"
+      }
+    },
+    {
+      "subject_id": "37425898",
+      "title": "冷藏",
+      "alt_title": "チルド",
+      "url": "https://movie.douban.com/subject/37425898/",
+      "poster_url": "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2932202422.webp",
+      "my_rating": 3,
+      "my_date": "2026-12-23",
+      "my_comment": "研修生好像另外一个图层",
+      "my_comment_useful": null,
+      "poster": "posters/37425898.jpg",
+      "detail": {
+        "title": "冷藏 チルド",
+        "year": "2026",
+        "douban_rating": 6.5,
+        "rating_count": 3890,
+        "directors": [
+          "岩崎裕介"
+        ],
+        "writers": [
+          "岩崎裕介"
+        ],
+        "actors": [
+          "染谷将太",
+          "唐田英里佳",
+          "西村雅彦"
+        ],
+        "genres": [
+          "恐怖"
+        ],
+        "countries": [
+          "日本"
+        ],
+        "languages": [
+          "日语"
+        ],
+        "release_dates": [
+          "2026-02-13(柏林电影节)",
+          "2026-07-17(日本)"
+        ],
+        "runtime": "88分钟",
+        "aka": [
+          "全家就弑你家(台)",
+          "AnyMart"
+        ],
+        "imdb": "tt39382917"
+      }
+    },
+    {
+      "subject_id": "37854570",
+      "title": "以他人之名",
+      "alt_title": "En nombre de otro",
+      "url": "https://movie.douban.com/subject/37854570/",
+      "poster_url": "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2938352566.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-22",
+      "my_comment": "用毒药太卑鄙啦，有没有更巧妙的做法",
+      "my_comment_useful": null,
+      "poster": "posters/37854570.jpg",
+      "detail": {
+        "title": "以他人之名 En nombre de otro",
+        "year": "2026",
+        "douban_rating": 8.4,
+        "rating_count": 50675,
+        "directors": [
+          "奥里奥尔·保罗"
+        ],
+        "writers": [
+          "吉列姆·克鲁阿",
+          "奥里奥尔·保罗"
+        ],
+        "actors": [
+          "爱德华·费尔南德斯",
+          "马里奥·卡萨斯",
+          "布兰卡·苏亚雷斯",
+          "尼古拉斯·弗兰斯拉",
+          "亚历山德拉·希门内斯",
+          "布兰卡·帕雷斯",
+          "哈维尔·贝尔特兰",
+          "阿娜·瓦格纳",
+          "克里斯蒂娜·普拉萨斯",
+          "安东尼奥·布伊尔",
+          "玛尔塔·巴亚里",
+          "阿里亚德娜·加亚",
+          "宝拉·布兰科",
+          "Ujin Yoon",
+          "约瑟夫·玛丽亚·亚历杭德烈"
+        ],
+        "genres": [
+          "剧情",
+          "悬疑",
+          "惊悚",
+          "犯罪"
+        ],
+        "countries": [
+          "西班牙"
+        ],
+        "languages": [
+          "西班牙语"
+        ],
+        "release_dates": [
+          "2026-12-11(西班牙网络)"
+        ],
+        "runtime": "126分钟",
+        "aka": [
+          "Proxies"
+        ],
+        "imdb": "tt38973703"
+      }
+    },
+    {
+      "subject_id": "36618556",
+      "title": "编个丈夫",
+      "alt_title": "Wicker",
+      "url": "https://movie.douban.com/subject/36618556/",
+      "poster_url": "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2937802985.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-18",
+      "my_comment": "太硬啦",
+      "my_comment_useful": 1,
+      "poster": "posters/36618556.jpg",
+      "detail": {
+        "title": "编个丈夫 Wicker",
+        "year": "2026",
+        "douban_rating": 7.4,
+        "rating_count": 14062,
+        "directors": [
+          "埃莉诺·威尔逊",
+          "亚历克斯·休斯顿·费希尔"
+        ],
+        "writers": [
+          "埃莉诺·威尔逊",
+          "亚历克斯·休斯顿·费希尔",
+          "厄休拉·威尔斯"
+        ],
+        "actors": [
+          "奥利维娅·科尔曼",
+          "亚历山大·斯卡斯加德",
+          "伊丽莎白·德比齐",
+          "彼特·丁拉基",
+          "埃拉·布鲁科莱里",
+          "理查德·E·格兰特",
+          "纳巴汉·里兹旺",
+          "基尔·史密斯·拜诺",
+          "古斯塔夫·林德",
+          "玛里·休",
+          "本·阿什登",
+          "埃米莉·劳埃德-赛尼",
+          "安德斯·奥洛夫·格伦德伯格",
+          "斯科特·亚历山大·杨",
+          "丹尼尔·贝卢斯"
+        ],
+        "genres": [
+          "剧情",
+          "爱情",
+          "奇幻"
+        ],
+        "countries": [
+          "美国",
+          "英国"
+        ],
+        "languages": [
+          "英语"
+        ],
+        "release_dates": [
+          "2026-12-05(中国大陆)",
+          "2026-01-24(圣丹斯电影节)",
+          "2026-10-30(美国)"
+        ],
+        "runtime": "103分钟(中国大陆) / 105分钟",
+        "aka": [
+          "柳枝",
+          "The Wicker Husband",
+          "柳条丈夫",
+          "就是柳柳的他(台)",
+          "柳条汉子",
+          "柳条人"
+        ],
+        "imdb": "tt29611136"
+      }
+    },
+    {
+      "subject_id": "1483239",
+      "title": "夺命枪火",
+      "alt_title": "Running Scared",
+      "url": "https://movie.douban.com/subject/1483239/",
+      "poster_url": "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p734522641.webp",
+      "my_rating": 4,
+      "my_date": "2026-12-16",
+      "my_comment": "这一宿真够忙的",
+      "my_comment_useful": null,
+      "poster": "posters/1483239.jpg",
+      "detail": {
+        "title": "夺命枪火 Running Scared",
+        "year": "2006",
+        "douban_rating": 7.7,
+        "rating_count": 27675,
+        "directors": [
+          "韦恩·克雷默"
+        ],
+        "writers": [
+          "韦恩·克雷默"
+        ],
+        "actors": [
+          "保罗·沃克",
+          "卡梅隆·布莱特",
+          "维拉·法米加",
+          "查兹·帕尔明特瑞",
+          "卡瑞尔·罗登",
+          "约翰尼·梅辛纳",
+          "伊万娜·米利切维奇",
+          "艾历克斯·纽伯格",
+          "迈克尔·库立兹",
+          "布鲁斯·奥尔特曼",
+          "伊丽莎白·米切尔",
+          "阿瑟·J·纳斯加勒拉",
+          "约翰·诺贝尔",
+          "伊达莉丝·德莱昂",
+          "大卫·沃肖夫斯基"
+        ],
+        "genres": [
+          "剧情",
+          "动作",
+          "惊悚",
+          "犯罪"
+        ],
+        "countries": [
+          "美国",
+          "德国"
+        ],
+        "languages": [
+          "英语",
+          "俄语"
+        ],
+        "release_dates": [
+          "2006-02-24(美国)"
+        ],
+        "runtime": "122分钟",
+        "aka": [
+          "持续惊恐",
+          "玩命寻枪",
+          "杀气冲天"
+        ],
+        "imdb": "tt0404390"
+      }
     }
   ]
 }
