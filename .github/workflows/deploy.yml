@@ -41,6 +41,8 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: 构建展示页
+        env:
+          SITE_URL: https://jiahui-qin.github.io/viewing-journal
         run: node scripts/build-site.mjs
 
       - name: 上传构建产物

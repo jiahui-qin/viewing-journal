@@ -306,14 +306,17 @@ function buildHtml({ cssInline, appJs, dataJs, fontsCss, stats, note, movies, ge
 
   const ogBase = SITE_URL || ".";
   const ogImage = `${ogBase}/og.png`.replace(/^\.\//, "./");
+  const ogUrl = SITE_URL ? `${SITE_URL}/` : "";
   const ogTags = [
+    ogUrl ? `<link rel="canonical" href="${escapeHtml(ogUrl)}" />` : "",
+    ogUrl ? `<meta property="og:url" content="${escapeHtml(ogUrl)}" />` : "",
     `<meta property="og:site_name" content="观影手记 · The Viewing Journal" />`,
     `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="观影手记 · The Viewing Journal" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
-  ].join("\n  ");
+  ].filter(Boolean).join("\n  ");
   html = html.replace("<!-- BUILD:OG -->", ogTags);
 
   // JSON-LD：构建期写入，社交/搜索爬虫无需执行 JS

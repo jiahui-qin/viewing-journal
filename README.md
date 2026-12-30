@@ -155,6 +155,9 @@ npx serve dist          # 或 python -m http.server 8765 --directory dist
 
 ### 部署到 GitHub Pages
 
+- GitHub 仓库：`jiahui-qin/viewing-journal`
+- 线上站点：https://jiahui-qin.github.io/viewing-journal/
+
 `.github/workflows/deploy.yml` 已配好：`main` 分支上 `data/movies.json`、`posters/`、`site/`、`scripts/build-site.mjs` 等变更即自动构建并部署，也可手动触发。
 
 1. 推代码到 `main`（确保 `.gitignore` 放行 `data/movies.json` 与 `posters/`）
@@ -165,7 +168,7 @@ npx serve dist          # 或 python -m http.server 8765 --directory dist
 
 原 ZCode 定时任务已迁移为 MiniMax Code 全自动任务“每周三早上10点 观影手记周更”：
 
-- cron：`0 10 * * 3`（Asia/Shanghai），工作区 `E:/code/upgraded-octo-guide`
+- cron：`0 10 * * 3`（Asia/Shanghai），工作区 `E:/code/upgraded-octo-guide`，仓库 `jiahui-qin/viewing-journal`
 - 流程：增量爬取 → `scripts/sanitize-data.mjs` 清理无效详情 → 本地 `scripts/build-site.mjs` 验证 → 仅提交 `data/movies.json` 与 `posters/` → `git push` → `gh` 轮询 GitHub Actions 部署结果
 - Cookie 过期 / 登录墙 / 构建失败 / 推送冲突都会停止并汇报，不会强推
 - 提示词原文留档于 `.zcode/weekly-cron-prompt.md`（本地元数据，不入库）
