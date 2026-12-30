@@ -153,10 +153,28 @@ npx serve dist          # 或 python -m http.server 8765 --directory dist
 - **无障碍**：海报卡是真实 `<button>`；灯箱焦点陷阱 + Esc 关闭 + ←/→ 前后翻 + 关闭后恢复焦点；日历只在每年 SVG 外层保留一个 tab stop（不把 5000 个格子放进 Tab 序列）；散点图、年份分布、趋势图提供 `aria-label` 文本摘要，明细通过下方片单 / 提示可达；`--ink-faint` 在亮/暗底均 ≥ 4.5:1；支持 `prefers-reduced-motion`。
 - **响应式**：1024px（导航折叠为汉堡菜单、手记两列、日历/光谱单列）与 760px（手机）两档断点；手机端图表保证最小可读宽度并横向滑动，提示文案同步。
 
-### 部署到 GitHub Pages
+### 部署到 Cloudflare（Workers Builds，主站）
+
+线上主站运行在 Cloudflare Workers 静态资源（自定义域名 https://movie.fatezero.tech/），Git 仓库已连接到 Workers Builds：
+
+- 仓库根目录的 `wrangler.jsonc` 是部署配置：
+  - `assets.directory = ./dist`
+  - `build.command = node scripts/build-site.mjs`（`npx wrangler deploy` 前自动执行）
+  - Worker 名 `upgraded-octo-guide`
+- Cloudflare 控制台 **Build configuration** 保持：
+  - Build command：留空（wrangler 配置里已经会执行构建）
+  - Deploy command：`npx wrangler deploy`
+  - Root directory：`/`
+- 构建时 `SITE_URL` 默认是 `https://movie.fatezero.tech`（用于 canonical / og:image / og:url）；如需覆盖，在 Workers Builds 的 Variables and secrets 里加 `SITE_URL`。
+- 每次 push 到 `main` 自动执行：`node scripts/build-site.mjs` → 上传 `dist/`（约 2,125 个文件）→ 部署到 Worker / `movie.fatezero.tech`。
+- 本地可用 `npx wrangler deploy --dry-run --outdir .wrangler-dry` 验证同样的构建与产物。
+
+> 之前界面里部署出的是源码 `site/`，因为仓库当时没有 `wrangler.jsonc`，Worker 的资源目录没有指向 `dist`；现在配置已补齐。
+
+### 部署到 GitHub Pages（镜像）
 
 - GitHub 仓库：`jiahui-qin/viewing-journal`
-- 线上站点：https://jiahui-qin.github.io/viewing-journal/
+- GitHub Pages 站点：https://jiahui-qin.github.io/viewing-journal/（工作流会传入 `SITE_URL=https://jiahui-qin.github.io/viewing-journal`）
 
 `.github/workflows/deploy.yml` 已配好：`main` 分支上 `data/movies.json`、`posters/`、`site/`、`scripts/build-site.mjs` 等变更即自动构建并部署，也可手动触发。
 

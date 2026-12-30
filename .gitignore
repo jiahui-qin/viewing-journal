@@ -11,3 +11,6 @@ node_modules/
 /gui-test-screenshots/
 # 本地视觉评测截图（node scripts/shots.mjs）
 /shots/
+# Wrangler 本地状态/试运行产物
+/.wrangler/
+/.wrangler-dry/

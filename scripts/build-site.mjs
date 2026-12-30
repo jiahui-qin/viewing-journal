@@ -22,7 +22,8 @@ const DATA_FILE = join(ROOT, "data", "movies.json");
 const POSTER_DIR = join(ROOT, "posters");
 const SITE_DIR = join(ROOT, "site");
 const DIST_DIR = join(ROOT, "dist");
-const SITE_URL = (process.env.SITE_URL || "").replace(/\/+$/, "");
+// 生产主站是 Cloudflare Workers 自定义域名 movie.fatezero.tech；GitHub Pages 工作流会显式传入自己的 SITE_URL 覆盖
+const SITE_URL = (process.env.SITE_URL || "https://movie.fatezero.tech").replace(/\/+$/, "");
 
 // ---------- 1. 读取并处理数据 ----------
 function loadData() {
